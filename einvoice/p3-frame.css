@@ -1,0 +1,62 @@
+/* SUNMI P3 T6F10. The 6.75-inch, 720 × 1600 panel is 70.357 mm wide. */
+sunmi-p3 {
+  display:block;
+  position:relative;
+  width:min(100%,409.341px,calc(39.722dvh - 8px));
+  aspect-ratio:80 / 201.4;
+  margin-inline:auto;
+  background:url("assets/sunmi-p3-front.webp") center / 100% 100% no-repeat;
+  filter:drop-shadow(0 5px 8px rgb(26 28 32 / 15%));
+}
+.p3-glass {
+  position:absolute;
+  left:6.6%;
+  top:18.13%;
+  width:87.9463%;
+  aspect-ratio:720/1600;
+  overflow:hidden;
+  border-radius:7.2% / 3.24%;
+  background:#fff;
+}
+.p3-app {
+  position:absolute;
+  left:0;
+  bottom:0;
+  display:block;
+  width:360px;
+  height:780px;
+  max-width:none;
+  border:0;
+  border-radius:0;
+  background:white;
+  transform:scale(var(--p3-scale,1));
+  transform-origin:left bottom;
+}
+.p3-page,.p3-review { max-width:none; box-shadow:none; }
+.p3-app { container-type:size; color:var(--ink); font:15px/1.5 'PingFang SC',-apple-system,sans-serif; overflow:hidden; }
+.p3-view { height:100%; overflow:auto; overscroll-behavior:contain; }
+.p3-app #root,.p3-app .screen,.p3-app .pos-home { min-height:100cqh; }
+.p3-app .quick-order { height:100cqh; }
+.p3-app .pos-hero { height:216px; }
+.p3-app .pos-store-identity { top:27px; }
+.p3-app .p3-layer { position:absolute; inset:0; z-index:60; background:rgba(0,0,0,.6); }
+.p3-app .p3-layer .meta-sheet { position:absolute; max-height:85cqh; }
+.p3-app .p3-layer .meta-confirm { position:absolute; inset:0; height:fit-content; }
+.p3-app .meta-toast { position:absolute; }
+@media print {
+  body:has(.print-visible) { display:block; padding:0; }
+  body:has(.print-visible) sunmi-p3, body:has(.print-visible) .stage,
+  .p3-page .p3-glass,.p3-review .p3-glass,.p3-app:has(.print-visible),.p3-view:has(.print-visible) {
+    display:contents!important; filter:none; transform:none; container-type:normal;
+  }
+  sunmi-p3::after,.pane-head { display:none!important; }
+}
+/* Expose the camera from the same official photograph above the application. */
+sunmi-p3::after {
+  content:"";
+  position:absolute;
+  inset:0;
+  pointer-events:none;
+  background:inherit;
+  clip-path:polygon(46.2% 18.05%,54.8% 18.05%,54.1% 18.55%,53.6% 19.37%,53.0% 19.8%,52.0% 20.1%,50.5% 20.25%,49.1% 20.1%,48.2% 19.8%,47.5% 19.35%,47.0% 18.48%);
+}

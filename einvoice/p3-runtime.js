@@ -784,9 +784,16 @@ function QuickOrder({
   }, React.createElement("section", {
     className: 'qo-project-section' + (rows.length ? '' : ' qo-first'),
     "aria-label": "\u5F00\u7968\u5546\u54C1"
-  }, !rows.length ? React.createElement(React.Fragment, null, React.createElement("h2", null, "\u9009\u62E9\u5F00\u7968\u5546\u54C1"), options, !projects.length && React.createElement("p", {
+  }, !rows.length ? projects.length ? React.createElement("button", {
+    type: "button",
+    className: "qo-select-first",
+    "aria-haspopup": "dialog",
+    onClick: () => setPanel('add')
+  }, "\u9009\u62E9\u5F00\u7968\u5546\u54C1", React.createElement("span", {
+    "aria-hidden": "true"
+  }, "\u203A")) : React.createElement("p", {
     className: "quiet"
-  }, "\u672C\u95E8\u5E97\u6682\u65E0\u53EF\u7528\u5F00\u7968\u5546\u54C1")) : React.createElement(React.Fragment, null, selected ? React.createElement("section", {
+  }, "\u672C\u95E8\u5E97\u6682\u65E0\u53EF\u7528\u5F00\u7968\u5546\u54C1") : React.createElement(React.Fragment, null, selected ? React.createElement("section", {
     className: "qo-current-item",
     "aria-label": "\u5F53\u524D\u5F00\u7968\u5546\u54C1"
   }, React.createElement("div", {
@@ -902,7 +909,7 @@ function QuickOrder({
     className: "qo-sheet"
   }, React.createElement("div", {
     className: "qo-sheet-head"
-  }, React.createElement("h2", null, panel === 'replace' ? '更换开票商品' : '添加开票商品'), React.createElement("button", {
+  }, React.createElement("h2", null, !rows.length ? '选择开票商品' : panel === 'replace' ? '更换开票商品' : '添加开票商品'), React.createElement("button", {
     onClick: () => setPanel('')
   }, "\u53D6\u6D88")), options))), editingRecord && React.createElement(RecordedItemEditor, {
     key: editingRecord.lineId,
@@ -1088,7 +1095,7 @@ function Home() {
     className: "icon-tile"
   }, glyph(icon, 28)), React.createElement("span", null, name))))), React.createElement("section", {
     className: "pos-section"
-  }, React.createElement("h2", null, "\u5E94\u7528\u529F\u80FD"), React.createElement("div", {
+  }, React.createElement("h2", null, "\u95E8\u5E97\u5E94\u7528"), React.createElement("div", {
     className: "pos-grid"
   }, React.createElement("button", {
     className: "pos-tile",
@@ -1116,7 +1123,7 @@ function InvoiceHome({
     className: "invoice-home"
   }, React.createElement("div", {
     className: "invoice-entries"
-  }, React.createElement("a", {
+  }, C.manualAvailable() && React.createElement("a", {
     className: "invoice-function-card",
     href: "#/new",
     onClick: openNew
@@ -2253,16 +2260,16 @@ function App() {
       rev: o.rev
     }, location.origin === 'null' ? '*' : location.origin);
   }, [route, o?.rev]);
-  if (section && !C.manualAvailable()) return React.createElement("div", {
+  if (section === 'new' && !C.manualAvailable()) return React.createElement("div", {
     className: "screen"
   }, React.createElement(Nav, {
-    title: "\u7535\u5B50\u53D1\u7968",
-    back: () => go('/')
+    title: "\u624B\u52A8\u5F55\u5355\u5F00\u7968",
+    back: () => go('/invoicing')
   }), React.createElement("main", {
     className: "content"
   }, React.createElement("div", {
     className: "empty"
-  }, React.createElement("p", null, "\u529F\u80FD\u672A\u5F00\u901A"))));
+  }, React.createElement("p", null, "\u672C\u95E8\u5E97\u672A\u5F00\u901A\u624B\u52A8\u5F55\u5355\u5F00\u7968"))));
   if (section === 'invoicing') return React.createElement(InvoiceHome, {
     openNew: event => {
       if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;

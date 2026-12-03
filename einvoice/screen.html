@@ -88,7 +88,9 @@
 .qo-submit { display:flex; flex-wrap:wrap; align-content:center; justify-content:center; align-items:baseline; column-gap:6px; line-height:1.15; width:100%; min-height:52px; border-radius:5px; background:var(--brand); color:white; font-size:18px; font-weight:600; }
 .qo-submit:disabled { background:#dcdee3; color:#686b75; opacity:1; }
 .qo-first { padding:22px 20px; overflow:auto; }
-.qo-first h2, .qo-sheet h2 { font-size:19px; }
+.qo-select-first { width:100%; min-height:44px; display:flex; align-items:center; justify-content:space-between; text-align:left; font-size:18px; font-weight:600; }
+.qo-select-first span { color:var(--muted); font-weight:400; }
+.qo-sheet h2 { font-size:19px; }
 .qo-option { width:100%; min-height:54px; text-align:left; border-bottom:1px solid var(--line); font-size:17px; }
 .qo-option small { margin-left:auto; color:var(--sub); font-size:14px; }
 .qo-option span:last-child { color:#90939b; }
@@ -213,7 +215,7 @@
 <script src="assets/vendor/jsQR.js"></script>
 <script src="assets/vendor/jsbarcode.js"></script>
 <script src="assets/vendor/jspdf.js"></script>
-<script src="assets/vendor/font-data.js"></script><script src="core.js?v=67e01fc86c28"></script>
+<script src="assets/vendor/font-data.js"></script><script src="core.js?v=f31616d0fc9a"></script>
 <script>
 function reportRoute() {
   if (window.parent !== window) window.parent.postMessage({type:'p3-route', hash:location.hash},location.origin==='null'?'*':location.origin);
@@ -575,8 +577,9 @@ function QuickOrder({recordId, order=null, origin}) {
     <Nav title={order ? '修改订单' : '手动录单开票'} back={back}/>
     <main className="qo-entry-sections">
       <section className={'qo-project-section' + (rows.length ? '' : ' qo-first')} aria-label="开票商品">
-      {!rows.length ? <><h2>选择开票商品</h2>{options}
-      {!projects.length && <p className="quiet">本门店暂无可用开票商品</p>}</> : <>
+      {!rows.length ? (projects.length ? <button type="button" className="qo-select-first" aria-haspopup="dialog"
+        onClick={() => setPanel('add')}>选择开票商品<span aria-hidden="true">›</span></button>
+        : <p className="quiet">本门店暂无可用开票商品</p>) : <>
         {selected ? <section className="qo-current-item" aria-label="当前开票商品">
           <div className="qo-item-head">
             <button className="qo-project" aria-label={'更换开票商品：'+selectedProject.name} onClick={() => setPanel('replace')}>{selectedProject.name}<span>⌄</span></button>
@@ -628,7 +631,7 @@ function QuickOrder({recordId, order=null, origin}) {
         </div>
       </div>}
     <HotPopup visible={panel === 'add' || panel === 'replace'} onClose={() => setPanel('')}>
-      <div className="qo-sheet"><div className="qo-sheet-head"><h2>{panel === 'replace' ? '更换开票商品' : '添加开票商品'}</h2><button onClick={() => setPanel('')}>取消</button></div>
+      <div className="qo-sheet"><div className="qo-sheet-head"><h2>{!rows.length ? '选择开票商品' : panel === 'replace' ? '更换开票商品' : '添加开票商品'}</h2><button onClick={() => setPanel('')}>取消</button></div>
         {options}
       </div>
     </HotPopup>
@@ -707,7 +710,7 @@ function Home() {
     <section className="pos-section"><h2>门店收银</h2><div className="pos-grid">
       {[['收款','bi-b-pay'],['退款','bi-c-after'],['账本','bi-b-list'],['结算','bi-financial-center'],['门店交易统计','bi-transaction-report']].map(([name, icon]) => <button className="pos-tile" onClick={unavailable} key={name}><span className="icon-tile">{glyph(icon, 28)}</span><span>{name}</span></button>)}
     </div></section>
-    <section className="pos-section"><h2>应用功能</h2><div className="pos-grid">
+    <section className="pos-section"><h2>门店应用</h2><div className="pos-grid">
       <button className="pos-tile" onClick={unavailable}><span className="icon-tile">{glyph('bi-c-wallet-fill', 28)}</span><span>礼品卡</span></button>
       {C.entryVisible()&&<button className="pos-tile invoice-entry" onClick={() => go('/invoicing')}><span className="icon-tile">{glyph('bi-b-note', 28)}</span><span>电子发票</span></button>}
     </div></section><div className="bottom-home" />
@@ -716,10 +719,10 @@ function Home() {
 function InvoiceHome({openNew}) {
   return <div className="screen"><Nav title="电子发票" back={() => go('/')}/><main className="invoice-home">
     <div className="invoice-entries">
-      <a className="invoice-function-card" href="#/new" onClick={openNew}>
+      {C.manualAvailable() && <a className="invoice-function-card" href="#/new" onClick={openNew}>
         <svg className="invoice-entry-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M14 3H6a1.5 1.5 0 0 0-1.5 1.5v15A1.5 1.5 0 0 0 6 21h12a1.5 1.5 0 0 0 1.5-1.5V8.5L14 3Z"/><path d="M14 3v5.5h5.5M8.75 14h6.5M12 10.75v6.5"/></svg>
         <span>手动录单开票</span>
-      </a>
+      </a>}
       <a className="invoice-function-card" href="#/orders">
         <svg className="invoice-entry-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="3.5" y="3.5" width="17" height="17" rx="2"/><path d="M7.5 8h1m3 0h5m-9 4h1m3 0h5m-9 4h1m3 0h5"/></svg>
         <span>门店开票订单记录</span>
@@ -1112,7 +1115,7 @@ function App() {
   const [,section,id,rev,role]=pathname.split('/'),o=db.orders.find(x=>x.id===id&&C.inBrand(x));
   const origin=['query-order','refund-order'].includes(section)||new URLSearchParams(params).get('from')==='query'?'query':undefined;
   useEffect(()=>{const review=document.body.classList.contains('p3-review') || document.referrer.includes('review.html');if(review&&['qr','order','query-order','refund-order'].includes(section)&&o)window.parent.postMessage({type:'invoice-active-order',id:o.id,rev:o.rev},location.origin==='null'?'*':location.origin);},[route,o?.rev]);
-  if(section&&!C.manualAvailable())return <div className="screen"><Nav title="电子发票" back={()=>go('/')}/><main className="content"><div className="empty"><p>功能未开通</p></div></main></div>;
+  if(section==='new'&&!C.manualAvailable())return <div className="screen"><Nav title="手动录单开票" back={()=>go('/invoicing')}/><main className="content"><div className="empty"><p>本门店未开通手动录单开票</p></div></main></div>;
   if(section==='invoicing')return <InvoiceHome openNew={event => {
     if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     event.preventDefault();

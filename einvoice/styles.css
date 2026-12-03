@@ -87,7 +87,9 @@
 .qo-submit { display:flex; flex-wrap:wrap; align-content:center; justify-content:center; align-items:baseline; column-gap:6px; line-height:1.15; width:100%; min-height:52px; border-radius:5px; background:var(--brand); color:white; font-size:18px; font-weight:600; }
 .qo-submit:disabled { background:#dcdee3; color:#686b75; opacity:1; }
 .qo-first { padding:22px 20px; overflow:auto; }
-.qo-first h2, .qo-sheet h2 { font-size:19px; }
+.qo-select-first { width:100%; min-height:44px; display:flex; align-items:center; justify-content:space-between; text-align:left; font-size:18px; font-weight:600; }
+.qo-select-first span { color:var(--muted); font-weight:400; }
+.qo-sheet h2 { font-size:19px; }
 .qo-option { width:100%; min-height:54px; text-align:left; border-bottom:1px solid var(--line); font-size:17px; }
 .qo-option small { margin-left:auto; color:var(--sub); font-size:14px; }
 .qo-option span:last-child { color:#90939b; }

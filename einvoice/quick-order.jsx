@@ -275,8 +275,9 @@ function QuickOrder({recordId, order=null, origin}) {
     <Nav title={order ? '修改订单' : '手动录单开票'} back={back}/>
     <main className="qo-entry-sections">
       <section className={'qo-project-section' + (rows.length ? '' : ' qo-first')} aria-label="开票商品">
-      {!rows.length ? <><h2>选择开票商品</h2>{options}
-      {!projects.length && <p className="quiet">本门店暂无可用开票商品</p>}</> : <>
+      {!rows.length ? (projects.length ? <button type="button" className="qo-select-first" aria-haspopup="dialog"
+        onClick={() => setPanel('add')}>选择开票商品<span aria-hidden="true">›</span></button>
+        : <p className="quiet">本门店暂无可用开票商品</p>) : <>
         {selected ? <section className="qo-current-item" aria-label="当前开票商品">
           <div className="qo-item-head">
             <button className="qo-project" aria-label={'更换开票商品：'+selectedProject.name} onClick={() => setPanel('replace')}>{selectedProject.name}<span>⌄</span></button>
@@ -328,7 +329,7 @@ function QuickOrder({recordId, order=null, origin}) {
         </div>
       </div>}
     <HotPopup visible={panel === 'add' || panel === 'replace'} onClose={() => setPanel('')}>
-      <div className="qo-sheet"><div className="qo-sheet-head"><h2>{panel === 'replace' ? '更换开票商品' : '添加开票商品'}</h2><button onClick={() => setPanel('')}>取消</button></div>
+      <div className="qo-sheet"><div className="qo-sheet-head"><h2>{!rows.length ? '选择开票商品' : panel === 'replace' ? '更换开票商品' : '添加开票商品'}</h2><button onClick={() => setPanel('')}>取消</button></div>
         {options}
       </div>
     </HotPopup>

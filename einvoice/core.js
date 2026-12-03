@@ -222,10 +222,10 @@
     if (total(input) > 10000000000) throw new Error('订单金额超出本次演示支持范围');
   }
   function save(input, id, expectedRev) {
-    if(read().demoSettings?.manualInvoiceEnabled===false)throw new Error('功能未开通');
     validate(input);
     return commit(db => {
       const now = Date.now();
+      if (!id && db.demoSettings?.manualInvoiceEnabled !== true) throw new Error('本门店未开通手动录单开票');
       const active={...STORES.sqb002,id:'sqb002',brandId:CURRENT_BRAND_ID,device:CURRENT_DEVICE_ID};
       db.storeCatalog ||= {};db.storeCatalog[active.id]=active;
       db.projectCatalog ||= {};
@@ -259,7 +259,6 @@
     });
   }
   function cancel(id) {
-    if(read().demoSettings?.manualInvoiceEnabled===false)throw new Error('功能未开通');
     return commit(db => {
       const o = db.orders.find(x => x.id === id&&inBrand(x));
       if (!o) throw new Error('订单不存在');
@@ -284,7 +283,6 @@
     return latest && requestStatus(latest) === '蓝票开票成功' ? latest : null;
   }
   function resend(id, email, expectedNumber) {
-    if(read().demoSettings?.manualInvoiceEnabled===false)throw new Error('功能未开通');
     const recipient = String(email || '').trim();
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(recipient)) throw new Error('请填写有效的接收邮箱');
     return commit(db => {
@@ -316,7 +314,7 @@
     if (o.invoice || requests.some(request => request.blue)) return '已开票';
     return requests.length ? '开票中' : '未开票';
   }
-  root.DemoCore = { KEY, STORES, PRODUCTS, CURRENT_BRAND_ID, CURRENT_DEVICE_ID, inBrand, listOrders, queryOrders, dateTime, orderMinute, canEditOrder, applicationRecords, requestStatus, resendableRequest, projects:()=>PRODUCTS, getProject:id=>PRODUCTS.find(p=>p.id===id)||read().projectCatalog?.[id]||{id,name:"开票商品",unit:"件",spec:"",rate:0.13}, activeStore:()=>({...STORES.sqb002,id:"sqb002",brandId:CURRENT_BRAND_ID,device:CURRENT_DEVICE_ID}), manualAvailable:()=>read().demoSettings?.manualInvoiceEnabled!==false, entryVisible:()=>read().demoSettings?.invoiceEntryVisible!==false, setDemoSettings:values=>commit(db=>{db.demoSettings={...db.demoSettings,...values};}), date, money, total, textLength, limitText, read, write, seed, order, save, apply, cancel, resend, tick, invoiceStatus };
+  root.DemoCore = { KEY, STORES, PRODUCTS, CURRENT_BRAND_ID, CURRENT_DEVICE_ID, inBrand, listOrders, queryOrders, dateTime, orderMinute, canEditOrder, applicationRecords, requestStatus, resendableRequest, projects:()=>PRODUCTS, getProject:id=>PRODUCTS.find(p=>p.id===id)||read().projectCatalog?.[id]||{id,name:"开票商品",unit:"件",spec:"",rate:0.13}, activeStore:()=>({...STORES.sqb002,id:"sqb002",brandId:CURRENT_BRAND_ID,device:CURRENT_DEVICE_ID}), manualAvailable:()=>read().demoSettings?.manualInvoiceEnabled===true, entryVisible:()=>read().demoSettings?.invoiceEntryVisible!==false, setDemoSettings:values=>commit(db=>{db.demoSettings={...db.demoSettings,...values};}), date, money, total, textLength, limitText, read, write, seed, order, save, apply, cancel, resend, tick, invoiceStatus };
   const initial = read();let migrated=!localStorage.getItem(KEY);
   if (!initial.samplePacks?.includes('processing-v1')) {
     for (const sample of processingSamples()) if (!initial.orders.some(o => o.id === sample.id)) initial.orders.push(sample);

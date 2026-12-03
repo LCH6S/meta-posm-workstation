@@ -63,7 +63,7 @@ function Home() {
     <section className="pos-section"><h2>门店收银</h2><div className="pos-grid">
       {[['收款','bi-b-pay'],['退款','bi-c-after'],['账本','bi-b-list'],['结算','bi-financial-center'],['门店交易统计','bi-transaction-report']].map(([name, icon]) => <button className="pos-tile" onClick={unavailable} key={name}><span className="icon-tile">{glyph(icon, 28)}</span><span>{name}</span></button>)}
     </div></section>
-    <section className="pos-section"><h2>应用功能</h2><div className="pos-grid">
+    <section className="pos-section"><h2>门店应用</h2><div className="pos-grid">
       <button className="pos-tile" onClick={unavailable}><span className="icon-tile">{glyph('bi-c-wallet-fill', 28)}</span><span>礼品卡</span></button>
       {C.entryVisible()&&<button className="pos-tile invoice-entry" onClick={() => go('/invoicing')}><span className="icon-tile">{glyph('bi-b-note', 28)}</span><span>电子发票</span></button>}
     </div></section><div className="bottom-home" />
@@ -72,10 +72,10 @@ function Home() {
 function InvoiceHome({openNew}) {
   return <div className="screen"><Nav title="电子发票" back={() => go('/')}/><main className="invoice-home">
     <div className="invoice-entries">
-      <a className="invoice-function-card" href="#/new" onClick={openNew}>
+      {C.manualAvailable() && <a className="invoice-function-card" href="#/new" onClick={openNew}>
         <svg className="invoice-entry-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M14 3H6a1.5 1.5 0 0 0-1.5 1.5v15A1.5 1.5 0 0 0 6 21h12a1.5 1.5 0 0 0 1.5-1.5V8.5L14 3Z"/><path d="M14 3v5.5h5.5M8.75 14h6.5M12 10.75v6.5"/></svg>
         <span>手动录单开票</span>
-      </a>
+      </a>}
       <a className="invoice-function-card" href="#/orders">
         <svg className="invoice-entry-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="3.5" y="3.5" width="17" height="17" rx="2"/><path d="M7.5 8h1m3 0h5m-9 4h1m3 0h5m-9 4h1m3 0h5"/></svg>
         <span>门店开票订单记录</span>
@@ -468,7 +468,7 @@ function App() {
   const [,section,id,rev,role]=pathname.split('/'),o=db.orders.find(x=>x.id===id&&C.inBrand(x));
   const origin=['query-order','refund-order'].includes(section)||new URLSearchParams(params).get('from')==='query'?'query':undefined;
   useEffect(()=>{const review=document.body.classList.contains('p3-review') || document.referrer.includes('review.html');if(review&&['qr','order','query-order','refund-order'].includes(section)&&o)window.parent.postMessage({type:'invoice-active-order',id:o.id,rev:o.rev},location.origin==='null'?'*':location.origin);},[route,o?.rev]);
-  if(section&&!C.manualAvailable())return <div className="screen"><Nav title="电子发票" back={()=>go('/')}/><main className="content"><div className="empty"><p>功能未开通</p></div></main></div>;
+  if(section==='new'&&!C.manualAvailable())return <div className="screen"><Nav title="手动录单开票" back={()=>go('/invoicing')}/><main className="content"><div className="empty"><p>本门店未开通手动录单开票</p></div></main></div>;
   if(section==='invoicing')return <InvoiceHome openNew={event => {
     if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     event.preventDefault();

@@ -1728,6 +1728,17 @@ const orderMinuteError = value => {
   return dateMessage(value.slice(0, 10));
 };
 const invoiceNoteMessage = value => C.textLength(value) > 200 ? '发票备注最多200个字符' : '';
+const receiptDateFormat = new Intl.DateTimeFormat('zh-CN', {
+  timeZone: 'Asia/Shanghai',
+  year: 'numeric',
+  month: 'long',
+  day: 'numeric'
+});
+function receiptExpiryDate(createdAt, days) {
+  if (!Number.isFinite(createdAt) || !Number.isInteger(days) || days <= 0) return '';
+  const end = new Date(createdAt + days * 86400000);
+  return Number.isFinite(end.getTime()) ? receiptDateFormat.format(end) : '';
+}
 function Receipt({
   o
 }) {
@@ -1739,6 +1750,7 @@ function Receipt({
     logo,
     qrExpireDays
   } = C.receiptSettings(o.brandId || C.STORES[o.store]?.brandId);
+  const expiryDate = receiptExpiryDate(o.createdAt, qrExpireDays);
   return React.createElement("div", {
     className: "receipt invoice-receipt"
   }, React.createElement("div", {
@@ -1756,9 +1768,9 @@ function Receipt({
     className: "receipt-english"
   }, "Fapiao Amount: \xA5", amount)), React.createElement(QRImage, {
     order: o
-  }), qrExpireDays > 0 && React.createElement("p", {
+  }), expiryDate && React.createElement("p", {
     className: "receipt-validity"
-  }, "\u5F00\u7968\u4E8C\u7EF4\u7801\u6709\u6548\u671F\uFF1A", qrExpireDays, " \u5929"), React.createElement("div", {
+  }, "\u6709\u6548\u671F\u81F3", expiryDate), React.createElement("div", {
     className: "dashed"
   }), React.createElement("div", {
     className: "receipt-fields"

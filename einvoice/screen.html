@@ -978,16 +978,25 @@ const orderMinuteError = value => {
   return dateMessage(value.slice(0,10));
 };
 const invoiceNoteMessage=value=>C.textLength(value)>200?'发票备注最多200个字符':'';
+const receiptDateFormat = new Intl.DateTimeFormat('zh-CN', {
+  timeZone:'Asia/Shanghai', year:'numeric', month:'long', day:'numeric'
+});
+function receiptExpiryDate(createdAt, days) {
+  if (!Number.isFinite(createdAt) || !Number.isInteger(days) || days <= 0) return '';
+  const end = new Date(createdAt + days * 86400000);
+  return Number.isFinite(end.getTime()) ? receiptDateFormat.format(end) : '';
+}
 function Receipt({o}) {
   const amount=Number(C.money(C.total(o))).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
   const {logo,qrExpireDays}=C.receiptSettings(o.brandId || C.STORES[o.store]?.brandId);
+  const expiryDate = receiptExpiryDate(o.createdAt, qrExpireDays);
   return <div className="receipt invoice-receipt">
     <div className="receipt-brand"><img src={logo || 'assets/receipt-logo.png'} alt={logo ? '品牌 Logo' : '收钱吧'}/>
       {!logo && <div>shouqianba.com</div>}</div>
     <div className="receipt-instructions"><p>请扫描下方二维码，开具电子发票</p><p className="receipt-english">Please scan QR code for e-invoice</p></div>
     <div className="receipt-invoice-amount"><p>本次开票金额：¥{amount}</p><p className="receipt-english">Fapiao Amount: ¥{amount}</p></div>
     <QRImage order={o}/>
-    {qrExpireDays > 0 && <p className="receipt-validity">开票二维码有效期：{qrExpireDays} 天</p>}
+    {expiryDate && <p className="receipt-validity">有效期至{expiryDate}</p>}
     <div className="dashed"/>
     <div className="receipt-fields"><p>门店名称：{C.STORES[o.store].name}</p><p>门店编号：{C.STORES[o.store].code||o.store}</p>
       <p>订单编号：{o.number}</p><p>设备编号：{o.device || '—'}</p><p>订单日期：{C.orderMinute(o).replace('T',' ')}</p></div>

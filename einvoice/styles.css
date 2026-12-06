@@ -222,3 +222,6 @@
 .receipt-validity { margin:4px 0 12px; text-align:center; font-size:12px; }
 .receipt-brand img { max-height:76px; object-fit:contain; }
 .invoice-receipt .qr-image:has(+ .receipt-validity) { margin-bottom:4px; }
+
+.record-amount-range > div { display:flex; align-items:center; gap:8px; margin-top:6px; }
+.record-filters .record-amount-range input { flex:1; width:0; min-width:0; height:44px; }

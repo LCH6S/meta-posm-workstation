@@ -32,9 +32,13 @@ function Status({ o }) {
   return <span className="order-status-tag" data-status={status}>{status}</span>;
 }
 const sourceLabels = {manual:'手动创建', sync:'商家系统同步'};
-function orderAmountText(o) {
+function orderAmountCents(o) {
   const goods = o.source === 'sync' ? o.sale?.goods : o.items;
-  return goods ? detailMoney(sumCents(goods)) : '—';
+  return goods ? sumCents(goods) : null;
+}
+function orderAmountText(o) {
+  const cents = orderAmountCents(o);
+  return cents === null ? '—' : detailMoney(cents);
 }
 function InvoiceRecordCard({o,detailPrefix='/order/',showLocation=false}) {
   return <button className="record invoice-record-card" onClick={()=>go(detailPrefix+o.id)}>
@@ -218,17 +222,35 @@ function InvoiceQuery({db, form, setForm}) {
   </div>;
 }
 
-const emptyRecordFilters = {scope:'store', start:'', end:'', source:''};
+const emptyRecordFilters = {scope:'store', start:'', end:'', minAmount:'', maxAmount:'', source:''};
 const initialRecordSearch = {query:'', submitted:'', status:'全部', filters:emptyRecordFilters};
 
+function filterAmountCents(value) {
+  return value === '' ? null : Math.round(Number(value) * 100);
+}
+function recordAmountError({minAmount, maxAmount}) {
+  const values = [minAmount, maxAmount].filter(value => value !== '');
+  if (values.some(value => !/^\d+(\.\d{1,2})?$/.test(value) || !Number.isSafeInteger(filterAmountCents(value)))) {
+    return '金额须为非负数，最多两位小数';
+  }
+  return minAmount && maxAmount && filterAmountCents(minAmount) > filterAmountCents(maxAmount)
+    ? '最高金额不能低于最低金额' : '';
+}
 function OrderList({db, search, setSearch}) {
   const [draft, setDraft] = useState(null);
   const {query, submitted, status, filters} = search;
   const update = patch => setSearch(previous => ({...previous,...patch}));
-  const activeFilters = Boolean(filters.scope === 'device' || filters.start || filters.end || filters.source);
+  const activeFilters = Boolean(filters.scope === 'device' || filters.start || filters.end || filters.minAmount || filters.maxAmount || filters.source);
   const badRange = draft?.start && draft?.end && draft.start > draft.end;
+  const amountError = draft ? recordAmountError(draft) : '';
+  const minCents = filterAmountCents(filters.minAmount);
+  const maxCents = filterAmountCents(filters.maxAmount);
   const orders = C.listOrders(filters.scope,submitted,db).filter(o => {
     if (filters.source && o.source !== filters.source) return false;
+    if (minCents !== null || maxCents !== null) {
+      const cents = orderAmountCents(o);
+      if (cents === null || (minCents !== null && cents < minCents) || (maxCents !== null && cents > maxCents)) return false;
+    }
     const minute = C.orderMinute(o);
     if ((filters.start && minute < filters.start) || (filters.end && minute > filters.end)) return false;
     return status === '全部' || C.invoiceStatus(o) === status;
@@ -257,6 +279,11 @@ function OrderList({db, search, setSearch}) {
         <label htmlFor="record-end">订单结束时间</label>
         <input id="record-end" type="datetime-local" step="60" value={draft.end} onChange={e=>setDraft({...draft,end:e.target.value})}/>
         {badRange && <p role="alert">结束时间不能早于开始时间</p>}
+        <fieldset className="record-amount-range"><legend>订单金额（元）</legend>
+          <div><input aria-label="最低金额" placeholder="最低金额" inputMode="decimal" value={draft.minAmount} onChange={e=>setDraft({...draft,minAmount:e.target.value})}/>
+          <span>至</span><input aria-label="最高金额" placeholder="最高金额" inputMode="decimal" value={draft.maxAmount} onChange={e=>setDraft({...draft,maxAmount:e.target.value})}/></div>
+          {amountError && <p role="alert">{amountError}</p>}
+        </fieldset>
         <fieldset><legend>订单来源</legend>
           {[['','全部'],...Object.entries(sourceLabels)].map(([value,label]) =>
             <label key={value}><input type="radio" name="record-source-filter" value={value} checked={draft.source === value}
@@ -268,7 +295,7 @@ function OrderList({db, search, setSearch}) {
               onChange={()=>setDraft({...draft,scope:value})}/>{label}</label>)}
         </fieldset>}
         <div className="qo-actions"><Button color="outline" onClick={()=>setDraft({...emptyRecordFilters})}>重置</Button>
-          <Button disabled={!!badRange} onClick={()=>{update({filters:draft});setDraft(null);}}>确定</Button></div>
+          <Button disabled={!!badRange || !!amountError} onClick={()=>{update({filters:draft});setDraft(null);}}>确定</Button></div>
       </div>}
     </HotPopup>
   </div>;

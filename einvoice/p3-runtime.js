@@ -1041,9 +1041,13 @@ const sourceLabels = {
   manual: '手动创建',
   sync: '商家系统同步'
 };
-function orderAmountText(o) {
+function orderAmountCents(o) {
   const goods = o.source === 'sync' ? o.sale?.goods : o.items;
-  return goods ? detailMoney(sumCents(goods)) : '—';
+  return goods ? sumCents(goods) : null;
+}
+function orderAmountText(o) {
+  const cents = orderAmountCents(o);
+  return cents === null ? '—' : detailMoney(cents);
 }
 function InvoiceRecordCard({
   o,
@@ -1502,6 +1506,8 @@ const emptyRecordFilters = {
   scope: 'store',
   start: '',
   end: '',
+  minAmount: '',
+  maxAmount: '',
   source: ''
 };
 const initialRecordSearch = {
@@ -1510,6 +1516,19 @@ const initialRecordSearch = {
   status: '全部',
   filters: emptyRecordFilters
 };
+function filterAmountCents(value) {
+  return value === '' ? null : Math.round(Number(value) * 100);
+}
+function recordAmountError({
+  minAmount,
+  maxAmount
+}) {
+  const values = [minAmount, maxAmount].filter(value => value !== '');
+  if (values.some(value => !/^\d+(\.\d{1,2})?$/.test(value) || !Number.isSafeInteger(filterAmountCents(value)))) {
+    return '金额须为非负数，最多两位小数';
+  }
+  return minAmount && maxAmount && filterAmountCents(minAmount) > filterAmountCents(maxAmount) ? '最高金额不能低于最低金额' : '';
+}
 function OrderList({
   db,
   search,
@@ -1526,10 +1545,17 @@ function OrderList({
     ...previous,
     ...patch
   }));
-  const activeFilters = Boolean(filters.scope === 'device' || filters.start || filters.end || filters.source);
+  const activeFilters = Boolean(filters.scope === 'device' || filters.start || filters.end || filters.minAmount || filters.maxAmount || filters.source);
   const badRange = draft?.start && draft?.end && draft.start > draft.end;
+  const amountError = draft ? recordAmountError(draft) : '';
+  const minCents = filterAmountCents(filters.minAmount);
+  const maxCents = filterAmountCents(filters.maxAmount);
   const orders = C.listOrders(filters.scope, submitted, db).filter(o => {
     if (filters.source && o.source !== filters.source) return false;
+    if (minCents !== null || maxCents !== null) {
+      const cents = orderAmountCents(o);
+      if (cents === null || minCents !== null && cents < minCents || maxCents !== null && cents > maxCents) return false;
+    }
     const minute = C.orderMinute(o);
     if (filters.start && minute < filters.start || filters.end && minute > filters.end) return false;
     return status === '全部' || C.invoiceStatus(o) === status;
@@ -1631,7 +1657,29 @@ function OrderList({
     })
   }), badRange && React.createElement("p", {
     role: "alert"
-  }, "\u7ED3\u675F\u65F6\u95F4\u4E0D\u80FD\u65E9\u4E8E\u5F00\u59CB\u65F6\u95F4"), React.createElement("fieldset", null, React.createElement("legend", null, "\u8BA2\u5355\u6765\u6E90"), [['', '全部'], ...Object.entries(sourceLabels)].map(([value, label]) => React.createElement("label", {
+  }, "\u7ED3\u675F\u65F6\u95F4\u4E0D\u80FD\u65E9\u4E8E\u5F00\u59CB\u65F6\u95F4"), React.createElement("fieldset", {
+    className: "record-amount-range"
+  }, React.createElement("legend", null, "\u8BA2\u5355\u91D1\u989D\uFF08\u5143\uFF09"), React.createElement("div", null, React.createElement("input", {
+    "aria-label": "\u6700\u4F4E\u91D1\u989D",
+    placeholder: "\u6700\u4F4E\u91D1\u989D",
+    inputMode: "decimal",
+    value: draft.minAmount,
+    onChange: e => setDraft({
+      ...draft,
+      minAmount: e.target.value
+    })
+  }), React.createElement("span", null, "\u81F3"), React.createElement("input", {
+    "aria-label": "\u6700\u9AD8\u91D1\u989D",
+    placeholder: "\u6700\u9AD8\u91D1\u989D",
+    inputMode: "decimal",
+    value: draft.maxAmount,
+    onChange: e => setDraft({
+      ...draft,
+      maxAmount: e.target.value
+    })
+  })), amountError && React.createElement("p", {
+    role: "alert"
+  }, amountError)), React.createElement("fieldset", null, React.createElement("legend", null, "\u8BA2\u5355\u6765\u6E90"), [['', '全部'], ...Object.entries(sourceLabels)].map(([value, label]) => React.createElement("label", {
     key: value
   }, React.createElement("input", {
     type: "radio",
@@ -1662,7 +1710,7 @@ function OrderList({
       ...emptyRecordFilters
     })
   }, "\u91CD\u7F6E"), React.createElement(Button, {
-    disabled: !!badRange,
+    disabled: !!badRange || !!amountError,
     onClick: () => {
       update({
         filters: draft

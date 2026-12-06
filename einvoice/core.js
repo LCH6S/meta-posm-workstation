@@ -29,7 +29,8 @@
     return Array.isArray(allowed) ? PRODUCTS.filter(p => allowed.includes(p.id)) : PRODUCTS;
   }
   function receiptSettings(brandId) {
-    return read().brandReceipts?.[brandId] || {};
+    const demoDefaults = brandId === CURRENT_BRAND_ID ? {qrExpireDays:30} : {};
+    return {...demoDefaults, ...read().brandReceipts?.[brandId]};
   }
   function setReceiptSettings(patch) {
     return commit(db => {

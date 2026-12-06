@@ -9,7 +9,7 @@ ROOT = Path(__file__).resolve().parent
 css = (ROOT / 'styles.css').read_text()
 jsx = (ROOT / 'quick-order.jsx').read_text() + '\n' + (ROOT / 'app.jsx').read_text()
 ui = (ROOT / 'meta-ui.jsx').read_text()
-scripts = ['react.js', 'react-dom.js', 'babel.js', 'qrcode.js', 'jsQR.js', 'jsbarcode.js', 'jspdf.js']
+scripts = ['react.js', 'react-dom.js', 'babel.js', 'qrcode.js', 'jsQR.js', 'jspdf.js']
 tags = '\n'.join(f'<script src="assets/vendor/{p}"></script>' for p in scripts)
 (ROOT / 'screen.html').write_text(f'''<!DOCTYPE html>
 <html lang="zh-CN"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#F7F8FA"><title>Meta POS · 电子发票</title><link rel="icon" href="data:,"><style>{css}</style></head><body><div id="root"></div>
@@ -47,7 +47,7 @@ bundle = subprocess.run(['node','-e',compiler], cwd=ROOT, input=ui+'\n'+jsx,
 for page in ('index.html', 'review.html', 'screen.html'):
     path = ROOT / page
     markup = path.read_text()
-    for asset in ('styles.css', 'p3-runtime.js','core.js'):
+    for asset in ('styles.css', 'p3-runtime.js','core.js','p3-frame.css'):
         version = sha256((ROOT / asset).read_bytes()).hexdigest()[:12]
         markup = re.sub(r"([\"'])"  + re.escape(asset) + r'(?:\?v=[a-z0-9]+)?\1',
                         lambda m: m[1] + asset + '?v=' + version + m[1], markup)

@@ -347,7 +347,6 @@ function InlineOrderInfo({
     const [year, month, day] = dayPart.split('-');
     summary.push((year === today.slice(0, 4) ? '' : year + '年') + Number(month) + '月' + Number(day) + '日 ' + time);
   }
-  if (errors.note) summary.push('订单备注待修正');else if (info.note.trim()) summary.push('已填备注');
   return React.createElement("section", {
     className: "qo-order-info",
     "aria-label": "\u8BA2\u5355\u4FE1\u606F"
@@ -389,20 +388,7 @@ function InlineOrderInfo({
     onChange: e => update('date', e.target.value)
   })), errors.date && React.createElement("p", {
     role: "alert"
-  }, errors.date), React.createElement("div", {
-    className: "qo-inline-field"
-  }, React.createElement("label", {
-    htmlFor: "qo-note"
-  }, "\u8BA2\u5355\u5907\u6CE8"), React.createElement("textarea", {
-    id: "qo-note",
-    rows: 2,
-    value: info.note,
-    placeholder: "\u9009\u586B",
-    "aria-invalid": !!errors.note,
-    onChange: e => update('note', e.target.value)
-  })), errors.note && React.createElement("p", {
-    role: "alert"
-  }, errors.note)), React.createElement("button", {
+  }, errors.date)), React.createElement("button", {
     className: "qo-more-info",
     "aria-label": "\u66F4\u591A\u8BA2\u5355\u4FE1\u606F",
     "aria-expanded": expanded,
@@ -453,7 +439,9 @@ function RecordedItemEditor({
       product: e.target.value,
       snapshot: undefined
     }))
-  }, projects.map(p => React.createElement("option", {
+  }, !projects.some(p => p.id === row.product) && React.createElement("option", {
+    value: row.product
+  }, product(row.product, row.snapshot).name), projects.map(p => React.createElement("option", {
     key: p.id,
     value: p.id
   }, p.name))), React.createElement("label", {
@@ -572,7 +560,6 @@ function QuickOrder({
   const detailPath = order && (origin === 'query' ? '/query-order/' : '/order/') + order.id;
   const [originalRev] = useState(order?.rev);
   const projects = C.projects();
-  const defaultProject = new URLSearchParams(location.search).get('default') === 'none' ? null : projects.find(p => p.default);
   const nextLineId = React.useRef(0);
   const makeLine = p => ({
     lineId: nextLineId.current++,
@@ -582,7 +569,7 @@ function QuickOrder({
     recorded: false
   });
   const [initialRows] = useState(() => {
-    if (!order) return defaultProject ? [makeLine(defaultProject)] : [];
+    if (!order) return projects.length === 1 ? [makeLine(projects[0])] : [];
     return order.items.map(item => ({
       lineId: nextLineId.current++,
       product: item.product,
@@ -604,11 +591,11 @@ function QuickOrder({
   const [initialInfo] = useState(() => order ? {
     number: order.number,
     date: C.orderMinute(order),
-    note: order.note || ''
+    invoiceNote: order.invoiceNote || ''
   } : {
     number: '',
     date: initialTime,
-    note: ''
+    invoiceNote: ''
   });
   const [info, setInfo] = useState(initialInfo);
   const saving = React.useRef(false);
@@ -630,11 +617,11 @@ function QuickOrder({
   const orderRows = rows.filter(row => row.recorded || Number(row.amount) !== 0);
   const total = orderRows.reduce((sum, row) => sum + Math.round(Number(row.amount) * 100), 0);
   const validItems = orderRows.length > 0 && orderRows.every(row => !amountMessage(row.amount) && !quantityMessage(row.quantity));
-  const canAdd = validItems && orderRows.length === rows.length;
+  const canAdd = projects.length > 0 && validItems && orderRows.length === rows.length;
   const infoErrors = {
     number: numberMessage(info.number),
     date: orderMinuteError(info.date),
-    note: noteMessage(info.note)
+    invoiceNote: invoiceNoteMessage(info.invoiceNote)
   };
   const canCreate = validItems && !Object.values(infoErrors).some(Boolean);
   const changeRow = (patch, index = active) => setRows(previous => previous.map((r, i) => i === index ? {
@@ -665,6 +652,9 @@ function QuickOrder({
       }), added]);
     }
   });
+  const addProduct = () => {
+    if (projects.length === 1) choose(projects[0]);else setPanel('add');
+  };
   const deleteEditingRecord = async () => {
     const row = editingRecord;
     if (!row) return;
@@ -760,7 +750,9 @@ function QuickOrder({
   const lineList = () => React.createElement("div", {
     className: "qo-lines",
     "aria-label": "\u5DF2\u5F55\u5546\u54C1"
-  }, records.map(row => {
+  }, React.createElement("div", {
+    className: "qo-lines-heading"
+  }, React.createElement("span", null, "\u5546\u54C1"), React.createElement("span", null, "\u6570\u91CF"), React.createElement("span", null, "\u5C0F\u8BA1")), records.map(row => {
     const item = product(row.product, row.snapshot);
     return React.createElement("button", {
       key: row.lineId,
@@ -788,7 +780,7 @@ function QuickOrder({
     type: "button",
     className: "qo-select-first",
     "aria-haspopup": "dialog",
-    onClick: () => setPanel('add')
+    onClick: addProduct
   }, "\u9009\u62E9\u5F00\u7968\u5546\u54C1", React.createElement("span", {
     "aria-hidden": "true"
   }, "\u203A")) : React.createElement("p", {
@@ -798,11 +790,13 @@ function QuickOrder({
     "aria-label": "\u5F53\u524D\u5F00\u7968\u5546\u54C1"
   }, React.createElement("div", {
     className: "qo-item-head"
-  }, React.createElement("button", {
+  }, projects.length > 1 ? React.createElement("button", {
     className: "qo-project",
     "aria-label": '更换开票商品：' + selectedProject.name,
     onClick: () => setPanel('replace')
-  }, selectedProject.name, React.createElement("span", null, "\u2304")), React.createElement(CurrentQuantity, {
+  }, selectedProject.name, React.createElement("span", null, "\u2304")) : React.createElement("strong", {
+    className: "qo-project"
+  }, selectedProject.name), React.createElement(CurrentQuantity, {
     key: selected.lineId,
     value: selected.quantity,
     unit: selectedProject.unit,
@@ -875,7 +869,23 @@ function QuickOrder({
     info: info,
     setInfo: setInfo,
     errors: infoErrors
-  })), rows.length > 0 && React.createElement("div", {
+  }), React.createElement("section", {
+    className: "qo-order-info qo-invoice-note"
+  }, React.createElement("h2", null, React.createElement("label", {
+    htmlFor: "qo-invoice-note"
+  }, "\u53D1\u7968\u5907\u6CE8")), React.createElement("textarea", {
+    id: "qo-invoice-note",
+    rows: 2,
+    value: info.invoiceNote,
+    placeholder: "\u9009\u586B\uFF0C\u5185\u5BB9\u5C06\u663E\u793A\u5728\u53D1\u7968\u7968\u9762",
+    "aria-invalid": !!infoErrors.invoiceNote,
+    onChange: e => setInfo({
+      ...info,
+      invoiceNote: e.target.value
+    })
+  }), infoErrors.invoiceNote && React.createElement("p", {
+    role: "alert"
+  }, infoErrors.invoiceNote))), rows.length > 0 && React.createElement("div", {
     className: "qo-dock"
   }, previewKeys && !panel && React.createElement("div", {
     className: "qo-preview-keys",
@@ -895,7 +905,7 @@ function QuickOrder({
   }, React.createElement("button", {
     className: "qo-add",
     disabled: !canAdd,
-    onClick: () => setPanel('add')
+    onClick: addProduct
   }, "\uFF0B \u6DFB\u52A0\u5546\u54C1"), React.createElement("button", {
     className: "qo-submit",
     disabled: !canCreate,
@@ -951,7 +961,7 @@ const fmtTime = t => new Intl.DateTimeFormat('zh-CN', {
   minute: '2-digit',
   second: '2-digit',
   hour12: false
-}).format(t);
+}).format(t).replaceAll('/', '-');
 const notify = message => toast.show({
   message
 });
@@ -1136,7 +1146,7 @@ function InvoiceHome({
     d: "M14 3H6a1.5 1.5 0 0 0-1.5 1.5v15A1.5 1.5 0 0 0 6 21h12a1.5 1.5 0 0 0 1.5-1.5V8.5L14 3Z"
   }), React.createElement("path", {
     d: "M14 3v5.5h5.5M8.75 14h6.5M12 10.75v6.5"
-  })), React.createElement("span", null, "\u624B\u52A8\u5F55\u5355\u5F00\u7968")), React.createElement("a", {
+  })), React.createElement("span", null, "\u624B\u52A8\u5F00\u7968")), React.createElement("a", {
     className: "invoice-function-card",
     href: "#/orders"
   }, React.createElement("svg", {
@@ -1423,14 +1433,21 @@ function InvoiceQuery({
     className: "content"
   }, React.createElement("p", {
     className: "lookup-scope"
-  }, "\u53EF\u67E5\u8BE2\u54C1\u724C\u4E0B\u7684\u8BA2\u5355\u3002"), React.createElement("form", {
+  }, "\u53EF\u67E5\u8BE2\u54C1\u724C\u4E0B\u7684\u8BA2\u5355\u3002"), React.createElement("section", {
+    className: "section lookup-receipt"
+  }, React.createElement("h2", null, "\u65B9\u5F0F\u4E00 \xB7 \u626B\u63CF\u5C0F\u7968\u4E0A\u7684\u5F00\u7968\u4E8C\u7EF4\u7801"), React.createElement(Button, {
+    type: "button",
+    onClick: () => setScanner('receipt')
+  }, React.createElement(Icon, {
+    name: "bi-b-scan"
+  }), "\u626B\u4E00\u626B")), React.createElement("form", {
     className: "section lookup-form",
     noValidate: true,
     onSubmit: e => {
       e.preventDefault();
       lookup(form.number);
     }
-  }, React.createElement("h2", null, "\u8F93\u5165\u9500\u552E\u8BA2\u5355\u53F7\u67E5\u8BE2\u8BA2\u5355"), React.createElement("label", {
+  }, React.createElement("h2", null, "\u65B9\u5F0F\u4E8C \xB7 \u8F93\u5165\u9500\u552E\u8BA2\u5355\u53F7\u67E5\u8BE2\u8BA2\u5355"), React.createElement("label", {
     htmlFor: "lookup-number"
   }, "\u8BA2\u5355\u53F7 ", React.createElement("b", {
     "aria-hidden": "true"
@@ -1472,14 +1489,9 @@ function InvoiceQuery({
   }), form.error && React.createElement("p", {
     role: "alert"
   }, form.error), React.createElement(Button, {
-    type: "submit"
-  }, "\u67E5\u8BE2\u8BA2\u5355")), React.createElement("section", {
-    className: "section lookup-receipt"
-  }, React.createElement("h2", null, "\u626B\u63CF\u5C0F\u7968\u4E0A\u7684\u5F00\u7968\u4E8C\u7EF4\u7801"), React.createElement("button", {
-    onClick: () => setScanner('receipt')
-  }, React.createElement(Icon, {
-    name: "bi-b-scan"
-  }), "\u626B\u4E00\u626B"))), React.createElement(OrderCodeScanner, {
+    type: "submit",
+    color: "outline"
+  }, "\u67E5\u8BE2\u8BA2\u5355"))), React.createElement(OrderCodeScanner, {
     visible: !!scanner,
     invoiceQR: scanner === 'receipt',
     onClose: () => setScanner(''),
@@ -1667,36 +1679,7 @@ const orderMinuteError = value => {
   if (!/^\d{4}-\d{2}-\d{2}T([01]\d|2[0-3]):[0-5]\d$/.test(value)) return '请选择订单日期和时间';
   return dateMessage(value.slice(0, 10));
 };
-const noteMessage = value => C.textLength(value) > 200 ? '订单备注最多200个字符' : '';
-function OrderNumberBarcode({
-  number
-}) {
-  const encoded = useMemo(() => {
-    try {
-      const canvas = document.createElement('canvas');
-      JsBarcode(canvas, number, {
-        format: 'CODE128',
-        displayValue: false,
-        width: 2,
-        height: 64,
-        margin: 8,
-        lineColor: '#000000',
-        background: '#FFFFFF'
-      });
-      return canvas.toDataURL('image/png');
-    } catch {
-      return null;
-    }
-  }, [number]);
-  return encoded ? React.createElement("img", {
-    className: "order-number-barcode",
-    src: encoded,
-    alt: "\u8BA2\u5355\u7F16\u53F7\u6761\u7801",
-    "data-order-number": number
-  }) : React.createElement("p", {
-    className: "barcode-unavailable"
-  }, "\u6B64\u7F16\u53F7\u65E0\u6CD5\u751F\u6210\u6761\u7801\uFF0C\u8BF7\u4F7F\u7528\u8BA2\u5355\u7F16\u53F7\u67E5\u8BE2");
-}
+const invoiceNoteMessage = value => C.textLength(value) > 200 ? '发票备注最多200个字符' : '';
 function Receipt({
   o
 }) {
@@ -1704,14 +1687,18 @@ function Receipt({
     minimumFractionDigits: 2,
     maximumFractionDigits: 2
   });
+  const {
+    logo,
+    qrExpireDays
+  } = C.receiptSettings(o.brandId || C.STORES[o.store]?.brandId);
   return React.createElement("div", {
     className: "receipt invoice-receipt"
   }, React.createElement("div", {
     className: "receipt-brand"
   }, React.createElement("img", {
-    src: "assets/receipt-logo.png",
-    alt: "\u6536\u94B1\u5427"
-  }), React.createElement("div", null, "shouqianba.com")), React.createElement("div", {
+    src: logo || 'assets/receipt-logo.png',
+    alt: logo ? '品牌 Logo' : '收钱吧'
+  }), !logo && React.createElement("div", null, "shouqianba.com")), React.createElement("div", {
     className: "receipt-instructions"
   }, React.createElement("p", null, "\u8BF7\u626B\u63CF\u4E0B\u65B9\u4E8C\u7EF4\u7801\uFF0C\u5F00\u5177\u7535\u5B50\u53D1\u7968"), React.createElement("p", {
     className: "receipt-english"
@@ -1721,21 +1708,22 @@ function Receipt({
     className: "receipt-english"
   }, "Fapiao Amount: \xA5", amount)), React.createElement(QRImage, {
     order: o
-  }), React.createElement("div", {
+  }), qrExpireDays > 0 && React.createElement("p", {
+    className: "receipt-validity"
+  }, "\u5F00\u7968\u4E8C\u7EF4\u7801\u6709\u6548\u671F\uFF1A", qrExpireDays, " \u5929"), React.createElement("div", {
     className: "dashed"
   }), React.createElement("div", {
     className: "receipt-fields"
-  }, React.createElement("p", null, "\u95E8\u5E97\u540D\u79F0\uFF1A", C.STORES[o.store].name), React.createElement("p", null, "\u95E8\u5E97\u7F16\u53F7\uFF1A", C.STORES[o.store].code || o.store), React.createElement("p", null, "\u8BA2\u5355\u7F16\u53F7\uFF1A", o.number)), React.createElement(OrderNumberBarcode, {
-    number: o.number
-  }), React.createElement("div", {
-    className: "receipt-fields"
-  }, React.createElement("p", null, "\u8BBE\u5907\u7F16\u53F7\uFF1A", o.device), React.createElement("p", null, "\u8BA2\u5355\u65E5\u671F\uFF1A", C.orderMinute(o).replace('T', ' '))), React.createElement("div", {
+  }, React.createElement("p", null, "\u95E8\u5E97\u540D\u79F0\uFF1A", C.STORES[o.store].name), React.createElement("p", null, "\u95E8\u5E97\u7F16\u53F7\uFF1A", C.STORES[o.store].code || o.store), React.createElement("p", null, "\u8BA2\u5355\u7F16\u53F7\uFF1A", o.number), React.createElement("p", null, "\u8BBE\u5907\u7F16\u53F7\uFF1A", o.device || '—'), React.createElement("p", null, "\u8BA2\u5355\u65E5\u671F\uFF1A", C.orderMinute(o).replace('T', ' '))), React.createElement("div", {
     className: "receipt-support"
   }, "\u6536\u94B1\u5427\u63D0\u4F9B\u6280\u672F\u670D\u52A1\u652F\u6301\u3002"));
 }
 function ReceiptPage({
   o
 }) {
+  const receipt = React.createElement(Receipt, {
+    o: o
+  });
   return React.createElement(React.Fragment, null, React.createElement("div", {
     className: "screen"
   }, React.createElement(Nav, {
@@ -1743,36 +1731,37 @@ function ReceiptPage({
     back: () => go('/order/' + o.id)
   }), React.createElement("div", {
     className: "receipt-shell"
-  }, React.createElement(Receipt, {
-    o: o
-  })), React.createElement(Footer, null, React.createElement(Button, {
-    onClick: () => {
-      document.querySelector('.print-visible').innerHTML = document.querySelector('.receipt-shell').innerHTML;
-      window.print();
-    }
-  }, "\u6253\u5370"))), React.createElement("div", {
-    className: "print-visible",
-    style: {
-      display: 'none'
-    }
-  }));
+  }, receipt), React.createElement(Footer, null, React.createElement(Button, {
+    onClick: () => window.print()
+  }, "\u6253\u5370"))), ReactDOM.createPortal(React.createElement("div", {
+    className: "print-visible"
+  }, receipt), document.body));
 }
 const sumCents = lines => lines.reduce((sum, line) => sum + line.cents, 0);
 const detailMoney = cents => (cents < 0 ? '−¥' : '¥') + C.money(Math.abs(cents));
+function returnedQuantityLabel(item) {
+  const quantity = Number(item.returned);
+  if (!(quantity > 0)) return '';
+  return quantity >= Number(item.quantity) ? '已退货' : `已退 ${quantity} ${item.unit}`;
+}
 function GoodsSection({
   goods,
   returned = false
 }) {
   return React.createElement("section", {
-    className: "section"
-  }, React.createElement("h2", null, returned ? '退货商品' : '商品信息'), goods.map((item, i) => React.createElement("div", {
-    className: "sale-goods-line",
-    key: i
-  }, React.createElement("div", null, React.createElement("strong", null, item.name), item.returned > 0 && React.createElement("small", null, item.returned === item.quantity ? '已退货' : '已退 ' + item.returned + item.unit), item.spec && React.createElement("p", {
-    className: "quiet"
-  }, item.spec)), React.createElement("span", null, item.quantity, " ", item.unit), React.createElement("b", null, detailMoney(returned ? -item.cents : item.cents)))), returned && React.createElement("div", {
-    className: "sale-total"
-  }, React.createElement("span", null, "\u9000\u6B3E\u5408\u8BA1"), React.createElement("b", null, detailMoney(-sumCents(goods)))));
+    className: "section order-goods",
+    "aria-label": returned ? '退换货商品' : '商品信息'
+  }, React.createElement("h2", {
+    className: "order-goods-heading"
+  }, React.createElement("span", null, "\u5546\u54C1\u540D\u79F0"), React.createElement("span", null, "\u6570\u91CF"), React.createElement("span", null, "\u5C0F\u8BA1")), goods.map((item, i) => {
+    const label = !returned || item.direction === 'charge' ? returnedQuantityLabel(item) : '';
+    return React.createElement("div", {
+      className: "sale-goods-line",
+      key: i
+    }, React.createElement("div", null, React.createElement("strong", null, item.name), label && React.createElement("small", null, label), item.spec && React.createElement("p", {
+      className: "quiet"
+    }, item.spec)), React.createElement("span", null, item.quantity, " ", item.unit), React.createElement("b", null, detailMoney(returned ? C.returnLineCents(item) : item.cents)));
+  }));
 }
 function PaymentSection({
   payments,
@@ -1780,12 +1769,15 @@ function PaymentSection({
 }) {
   return React.createElement("section", {
     className: "section"
-  }, React.createElement("h2", null, returned ? '退款方式' : '支付方式'), React.createElement("dl", {
+  }, React.createElement("h2", null, "\u4EA4\u6613\u65B9\u5F0F"), React.createElement("dl", {
     className: "kv-wrap"
-  }, payments.map((p, i) => React.createElement(KV, {
-    key: i,
-    label: p.name
-  }, detailMoney(returned ? -p.cents : p.cents)))));
+  }, payments.map((p, i) => {
+    const cents = returned ? C.returnLineCents(p) : p.cents;
+    return React.createElement(KV, {
+      key: i,
+      label: p.name
+    }, (cents > 0 ? '+' : '') + detailMoney(cents));
+  })));
 }
 function RetailSaleSections({
   o,
@@ -1806,7 +1798,7 @@ function RetailSaleSections({
   }, React.createElement("button", {
     className: "order-action",
     onClick: () => go('/sale-returns/' + o.id + suffix)
-  }, React.createElement("strong", null, "\u9000\u6362\u8D27\u8BA2\u5355"), React.createElement("span", null, returns.length, " \u7B14 \xB7 ", detailMoney(-sumCents(returns)), " \u203A"))));
+  }, React.createElement("strong", null, "\u9000\u6362\u8D27\u8BA2\u5355"), React.createElement("span", null, returns.length, " \u7B14 \xB7 ", detailMoney(returns.reduce((sum, r) => sum + C.returnNetCents(r), 0)), " \u203A"))));
 }
 function SaleReturns({
   o,
@@ -1831,7 +1823,7 @@ function SaleReturns({
     onClick: () => go(listPath + '/' + encodeURIComponent(r.number) + suffix)
   }, React.createElement("span", {
     className: "row"
-  }, React.createElement("strong", null, r.number), React.createElement("b", null, detailMoney(-r.cents))), React.createElement("span", {
+  }, React.createElement("strong", null, r.number), React.createElement("b", null, detailMoney(C.returnNetCents(r)))), React.createElement("span", {
     className: "quiet"
   }, C.dateTime(new Date(r.at)).replace('T', ' '))))));
   return React.createElement("div", {
@@ -1840,7 +1832,7 @@ function SaleReturns({
     title: "\u9000\u6362\u8D27\u8BA2\u5355\u8BE6\u60C5",
     back: () => go(listPath + suffix)
   }), React.createElement("main", {
-    className: "content"
+    className: "content order-detail-sections"
   }, React.createElement("section", {
     className: "section"
   }, React.createElement("h2", null, "\u8BA2\u5355\u4FE1\u606F"), React.createElement("dl", {
@@ -1848,6 +1840,8 @@ function SaleReturns({
   }, React.createElement(KV, {
     label: "\u9000\u6362\u8D27\u5355\u53F7"
   }, record.number), React.createElement(KV, {
+    label: "\u8BA2\u5355\u91D1\u989D"
+  }, React.createElement("strong", null, detailMoney(C.returnNetCents(record)))), React.createElement(KV, {
     label: "\u539F\u8BA2\u5355\u53F7"
   }, o.number), React.createElement(KV, {
     label: "\u95E8\u5E97\u540D\u79F0"
@@ -1863,17 +1857,22 @@ function SaleReturns({
     returned: true
   })));
 }
-const requestSourceLabels = {
-  customer: '顾客申请开票',
-  afterSale: '退换货自动开票',
-  system: '系统自动开票'
+const recordStatusLabels = {
+  '蓝票开票中': '开票中',
+  '蓝票开票成功': '开票成功',
+  '红票开票中': '红冲中',
+  '红票开票成功': '已红冲',
+  '红票开票失败': '红冲失败'
 };
-function requestSourceText(request) {
-  const legacySources = {
-    '首次申请': 'customer',
-    '系统重开': 'afterSale'
-  };
-  return requestSourceLabels[request.requestSource ?? legacySources[request.kind]] || '来源未知';
+function RequestException({
+  request
+}) {
+  const status = C.requestStatus(request);
+  if (!['蓝票开票中', '红票开票中', '红票开票失败'].includes(status)) return null;
+  const reason = typeof request.reason === 'string' && request.reason.trim();
+  return reason ? React.createElement("span", {
+    className: "request-exception"
+  }, reason) : null;
 }
 function ApplicationList({
   o
@@ -1889,13 +1888,15 @@ function ApplicationList({
     onClick: () => go('/application/' + o.id + '/' + r.id)
   }, React.createElement("span", {
     className: "request-copy"
-  }, requestSourceText(r), React.createElement("time", {
+  }, React.createElement("span", {
+    className: "request-top"
+  }, React.createElement("b", null, "\xA5 ", C.money(r.cents)), React.createElement("span", {
+    className: r.redFailed ? 'danger-text' : ''
+  }, recordStatusLabels[C.requestStatus(r)])), React.createElement("span", {
     className: "request-meta"
-  }, C.dateTime(r.submittedAt).replace('T', ' '))), React.createElement("span", {
-    className: "request-result"
-  }, React.createElement("b", null, detailMoney(r.blue?.cents ?? r.cents)), React.createElement("span", {
-    className: 'request-meta' + (r.redFailed ? ' danger-text' : '')
-  }, C.requestStatus(r))), React.createElement("span", {
+  }, "\u53D1\u8D77\u65F6\u95F4\uFF1A", React.createElement("time", null, C.dateTime(r.submittedAt).replace('T', ' '))), React.createElement(RequestException, {
+    request: r
+  })), React.createElement("span", {
     className: "request-chevron",
     "aria-hidden": "true"
   }))));
@@ -1904,6 +1905,15 @@ function ApplicationDetail({
   o,
   request: r
 }) {
+  const status = C.requestStatus(r);
+  const updatedAt = C.requestStatusTime(o, r);
+  const processing = status === '蓝票开票中' || status === '红票开票中';
+  const queryResult = () => {
+    C.tick();
+    const latest = C.order(o.id);
+    const request = latest && C.applicationRecords(latest).find(item => item.id === r.id);
+    notify(request ? recordStatusLabels[C.requestStatus(request)] : '未找到这条开票记录');
+  };
   return React.createElement("div", {
     className: "screen"
   }, React.createElement(Nav, {
@@ -1915,17 +1925,19 @@ function ApplicationDetail({
     className: "section"
   }, React.createElement("div", {
     className: "request-heading"
-  }, React.createElement("h2", null, "\u57FA\u672C\u4FE1\u606F"), React.createElement("span", null, C.requestStatus(r))), React.createElement("dl", {
+  }, React.createElement("h2", null, "\u57FA\u672C\u4FE1\u606F"), React.createElement("span", {
+    className: r.redFailed ? 'danger-text' : ''
+  }, recordStatusLabels[status])), React.createElement(RequestException, {
+    request: r
+  }), React.createElement("dl", {
     className: "kv-wrap"
   }, React.createElement(KV, {
-    label: "\u7533\u8BF7\u6765\u6E90"
-  }, requestSourceText(r)), React.createElement(KV, {
     label: "\u7533\u8BF7\u91D1\u989D"
   }, React.createElement("strong", null, detailMoney(r.cents))), React.createElement(KV, {
-    label: "\u7533\u8BF7\u65F6\u95F4"
-  }, fmtTime(r.submittedAt)), r.redFailed && r.reason && React.createElement(KV, {
-    label: "\u5931\u8D25\u539F\u56E0"
-  }, r.reason))), React.createElement("section", {
+    label: "\u53D1\u8D77\u65F6\u95F4"
+  }, fmtTime(r.submittedAt)), React.createElement(KV, {
+    label: "\u66F4\u65B0\u65F6\u95F4"
+  }, updatedAt != null ? fmtTime(updatedAt) : '—'))), React.createElement("section", {
     className: "section"
   }, React.createElement("h2", null, "\u8D2D\u65B9\u4FE1\u606F"), React.createElement("dl", {
     className: "kv-wrap"
@@ -1947,14 +1959,19 @@ function ApplicationDetail({
     label: "\u53D1\u7968\u53F7\u7801"
   }, r.blue?.number), React.createElement(KV, {
     label: "\u53D1\u7968\u91D1\u989D"
-  }, r.blue && detailMoney(r.blue.cents))))));
+  }, r.blue && detailMoney(r.blue.cents)), r.invoiceNote && React.createElement(KV, {
+    label: "\u53D1\u7968\u5907\u6CE8"
+  }, React.createElement("span", {
+    className: "invoice-note-text"
+  }, r.invoiceNote))))), processing && React.createElement(Footer, null, React.createElement(Button, {
+    onClick: queryResult
+  }, "\u67E5\u8BE2\u5F00\u7968\u7ED3\u679C")));
 }
 function OrderDetail({
   o,
   origin
 }) {
   const unissued = !o.postSale?.full && !o.cancelled && !o.application && !o.invoice;
-  const processing = !o.cancelled && C.applicationRecords(o).some(r => !r.blue || r.reversing);
   const canResend = Boolean(C.resendableRequest(o));
   const status = C.invoiceStatus(o);
   const revoke = async () => {
@@ -1972,14 +1989,6 @@ function OrderDetail({
         notify(e.message);
       }
     }
-  };
-  const queryResult = () => {
-    C.tick();
-    const latest = C.order(o.id);
-    if (!latest) return notify('未找到这笔订单');
-    const requests = C.applicationRecords(latest);
-    const request = requests.find(r => !r.blue || r.reversing) || requests.at(-1);
-    notify(request ? C.requestStatus(request) : C.invoiceStatus(latest));
   };
   return React.createElement("div", {
     className: "screen"
@@ -2028,9 +2037,13 @@ function OrderDetail({
     label: "\u8BA2\u5355\u65E5\u671F"
   }, C.orderMinute(o).replace('T', ' ')), React.createElement(KV, {
     label: "\u521B\u5EFA\u65F6\u95F4"
-  }, fmtTime(o.createdAt)), o.note && React.createElement(KV, {
+  }, fmtTime(o.createdAt)), o.source === 'sync' && o.note && React.createElement(KV, {
     label: "\u8BA2\u5355\u5907\u6CE8"
-  }, o.note))), o.source === 'sync' && o.sale && React.createElement(RetailSaleSections, {
+  }, o.note), o.invoiceNote && React.createElement(KV, {
+    label: "\u53D1\u7968\u5907\u6CE8"
+  }, React.createElement("span", {
+    className: "invoice-note-text"
+  }, o.invoiceNote)))), o.source === 'sync' && o.sale && React.createElement(RetailSaleSections, {
     o: o,
     origin: origin
   }), o.source !== 'sync' && React.createElement(GoodsSection, {
@@ -2045,7 +2058,8 @@ function OrderDetail({
         spec,
         unit,
         quantity: line.quantity ?? 1,
-        cents: line.cents
+        cents: line.cents,
+        returned: line.returned
       };
     })
   }), React.createElement(ApplicationList, {
@@ -2055,9 +2069,7 @@ function OrderDetail({
     onClick: () => go('/edit/' + o.id)
   }, "\u4FEE\u6539"), React.createElement(Button, {
     onClick: () => go('/receipt/' + o.id)
-  }, "\u6253\u5370\u4E8C\u7EF4\u7801")), processing && React.createElement(Footer, null, React.createElement(Button, {
-    onClick: queryResult
-  }, "\u67E5\u8BE2\u5F00\u7968\u7ED3\u679C")), canResend && React.createElement(Footer, null, o.source === 'manual' && React.createElement(Button, {
+  }, "\u6253\u5370\u4E8C\u7EF4\u7801")), canResend && React.createElement(Footer, null, o.source === 'manual' && React.createElement(Button, {
     color: "outline",
     onClick: revoke
   }, "\u6574\u5355\u9000\u7968"), React.createElement(Button, {
@@ -2131,9 +2143,23 @@ function invoicePdf(o, red) {
   const ink = '#C92A2A',
     sign = red ? '-' : '';
   const tax = o.items.reduce((s, i) => s + Math.round(i.cents - i.cents / (1 + product(i.product, i.snapshot).rate)), 0);
-  const pageCount = Math.ceil(o.items.length / 5);
+  pdf.setFontSize(8);
+  const noteLines = o.invoiceNote ? pdf.splitTextToSize('备注：' + o.invoiceNote, 182) : [];
+  const itemPages = Math.ceil(o.items.length / 5);
+  const pageCount = itemPages + Math.ceil(Math.max(0, noteLines.length - 3) / 26);
   for (let pageIndex = 0; pageIndex < pageCount; pageIndex++) {
     if (pageIndex) pdf.addPage();
+    if (pageIndex >= itemPages) {
+      const start = 3 + (pageIndex - itemPages) * 26;
+      pdf.setFontSize(12);
+      pdf.text('发票备注（续）', 14, 16);
+      pdf.setFontSize(8);
+      pdf.text(noteLines.slice(start, start + 26), 14, 24);
+      pdf.text('第 ' + (pageIndex + 1) + ' / ' + pageCount + ' 页', 190, 141, {
+        align: 'right'
+      });
+      continue;
+    }
     pdf.setTextColor(ink);
     pdf.setDrawColor(ink);
     pdf.setFontSize(18);
@@ -2177,10 +2203,14 @@ function invoicePdf(o, red) {
       });
     });
     pdf.setFontSize(10);
-    pdf.text('价税合计：' + sign + '¥' + C.money(C.total(o)), 14, 125);
+    pdf.text('价税合计：' + sign + '¥' + C.money(C.total(o)), 14, 120);
+    if (pageIndex === itemPages - 1 && noteLines.length) {
+      pdf.setFontSize(8);
+      pdf.text(noteLines.slice(0, 3), 14, 126);
+    }
     pdf.setFontSize(7);
-    pdf.text('仅供功能演示，非真实发票。', 14, 136);
-    pdf.text('第 ' + (pageIndex + 1) + ' / ' + pageCount + ' 页', 190, 136, {
+    pdf.text('仅供功能演示，非真实发票。', 14, 141);
+    pdf.text('第 ' + (pageIndex + 1) + ' / ' + pageCount + ' 页', 190, 141, {
       align: 'right'
     });
     if (red) {
@@ -2226,7 +2256,9 @@ function InvoicePreview({
     className: "watermark"
   }, "\u7EA2\u5B57\u53D1\u7968"), React.createElement("div", {
     className: "info"
-  }, "\u7A0E\u989D\uFF1A", sign, "\xA5", C.money(tax), React.createElement("br", null), "\u4EF7\u7A0E\u5408\u8BA1\uFF1A", sign, "\xA5", C.money(C.total(o))))), React.createElement(Footer, null, React.createElement(Button, {
+  }, "\u7A0E\u989D\uFF1A", sign, "\xA5", C.money(tax), React.createElement("br", null), "\u4EF7\u7A0E\u5408\u8BA1\uFF1A", sign, "\xA5", C.money(C.total(o))), o.invoiceNote && React.createElement("p", {
+    className: "invoice-note-text"
+  }, "\u5907\u6CE8\uFF1A", o.invoiceNote))), React.createElement(Footer, null, React.createElement(Button, {
     color: "outline",
     onClick: () => {
       if (blob) window.open(blob, '_blank');
@@ -2317,6 +2349,7 @@ function App() {
       const preview = {
         ...o,
         items: request.items,
+        invoiceNote: request.invoiceNote || '',
         seller: request.seller,
         application: request.buyer,
         invoice: request.blue,

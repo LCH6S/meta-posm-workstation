@@ -2,7 +2,7 @@ const { useState, useEffect, useMemo } = React;
 const { Button, NavBar, FieldItem, Input, Icon, HotPopup, HotDatePicker, Search, dialog, toast } = window.MetaPOS;
 const C = window.DemoCore;
 const product = (id,snapshot) => snapshot || C.getProject(id);
-const fmtTime = t => new Intl.DateTimeFormat('zh-CN', { timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }).format(t);
+const fmtTime = t => new Intl.DateTimeFormat('zh-CN', { timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }).format(t).replaceAll('/', '-');
 const notify = message => toast.show({ message });
 const go = path => {
   const [current,params='']=location.hash.slice(1).split('?');
@@ -74,7 +74,7 @@ function InvoiceHome({openNew}) {
     <div className="invoice-entries">
       {C.manualAvailable() && <a className="invoice-function-card" href="#/new" onClick={openNew}>
         <svg className="invoice-entry-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M14 3H6a1.5 1.5 0 0 0-1.5 1.5v15A1.5 1.5 0 0 0 6 21h12a1.5 1.5 0 0 0 1.5-1.5V8.5L14 3Z"/><path d="M14 3v5.5h5.5M8.75 14h6.5M12 10.75v6.5"/></svg>
-        <span>手动录单开票</span>
+        <span>手动开票</span>
       </a>}
       <a className="invoice-function-card" href="#/orders">
         <svg className="invoice-entry-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="3.5" y="3.5" width="17" height="17" rx="2"/><path d="M7.5 8h1m3 0h5m-9 4h1m3 0h5m-9 4h1m3 0h5"/></svg>
@@ -198,8 +198,11 @@ function InvoiceQuery({db, form, setForm}) {
       return order && <InvoiceRecordCard key={id} o={order} showLocation detailPrefix="/query-order/"/>;
     })}</div></main> : <main className="content">
       <p className="lookup-scope">可查询品牌下的订单。</p>
+      <section className="section lookup-receipt"><h2>方式一 · 扫描小票上的开票二维码</h2>
+        <Button type="button" onClick={() => setScanner('receipt')}><Icon name="bi-b-scan"/>扫一扫</Button>
+      </section>
       <form className="section lookup-form" noValidate onSubmit={e => {e.preventDefault();lookup(form.number);}}>
-        <h2>输入销售订单号查询订单</h2>
+        <h2>方式二 · 输入销售订单号查询订单</h2>
         <label htmlFor="lookup-number">订单号 <b aria-hidden="true">*</b></label>
         <div className="qo-number-box"><input id="lookup-number" required autoComplete="off" value={form.number} placeholder="请输入销售订单号" onChange={e => update({number:e.target.value})}/>
           <button type="button" aria-label="扫码输入订单号" onClick={() => setScanner('number')}><Icon name="bi-b-scan"/></button></div>
@@ -208,11 +211,8 @@ function InvoiceQuery({db, form, setForm}) {
         <label htmlFor="lookup-register">收银机号 <small>（选填）</small></label>
         <input id="lookup-register" value={form.register} placeholder="请输入收银机号" onChange={e => update({register:e.target.value})}/>
         {form.error && <p role="alert">{form.error}</p>}
-        <Button type="submit">查询订单</Button>
+        <Button type="submit" color="outline">查询订单</Button>
       </form>
-      <section className="section lookup-receipt"><h2>扫描小票上的开票二维码</h2>
-        <button onClick={() => setScanner('receipt')}><Icon name="bi-b-scan"/>扫一扫</button>
-      </section>
     </main>}
     <OrderCodeScanner visible={!!scanner} invoiceQR={scanner==='receipt'} onClose={() => setScanner('')} onScan={onScan}/>
   </div>;
@@ -281,35 +281,58 @@ const orderMinuteError = value => {
   if (!/^\d{4}-\d{2}-\d{2}T([01]\d|2[0-3]):[0-5]\d$/.test(value)) return '请选择订单日期和时间';
   return dateMessage(value.slice(0,10));
 };
-const noteMessage=value=>C.textLength(value)>200?'订单备注最多200个字符':'';
-function OrderNumberBarcode({number}) {
-  const encoded=useMemo(()=>{try{const canvas=document.createElement('canvas');JsBarcode(canvas,number,{format:'CODE128',displayValue:false,width:2,height:64,margin:8,lineColor:'#000000',background:'#FFFFFF'});return canvas.toDataURL('image/png');}catch{return null;}},[number]);
-  return encoded?<img className="order-number-barcode" src={encoded} alt="订单编号条码" data-order-number={number}/>:<p className="barcode-unavailable">此编号无法生成条码，请使用订单编号查询</p>;
-}
-function Receipt({ o }) {
+const invoiceNoteMessage=value=>C.textLength(value)>200?'发票备注最多200个字符':'';
+function Receipt({o}) {
   const amount=Number(C.money(C.total(o))).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
-  return <div className="receipt invoice-receipt"><div className="receipt-brand"><img src="assets/receipt-logo.png" alt="收钱吧"/><div>shouqianba.com</div></div><div className="receipt-instructions"><p>请扫描下方二维码，开具电子发票</p><p className="receipt-english">Please scan QR code for e-invoice</p></div><div className="receipt-invoice-amount"><p>本次开票金额：¥{amount}</p><p className="receipt-english">Fapiao Amount: ¥{amount}</p></div><QRImage order={o}/><div className="dashed"/><div className="receipt-fields"><p>门店名称：{C.STORES[o.store].name}</p><p>门店编号：{C.STORES[o.store].code||o.store}</p><p>订单编号：{o.number}</p></div><OrderNumberBarcode number={o.number}/><div className="receipt-fields"><p>设备编号：{o.device}</p><p>订单日期：{C.orderMinute(o).replace('T',' ')}</p></div><div className="receipt-support">收钱吧提供技术服务支持。</div></div>;
+  const {logo,qrExpireDays}=C.receiptSettings(o.brandId || C.STORES[o.store]?.brandId);
+  return <div className="receipt invoice-receipt">
+    <div className="receipt-brand"><img src={logo || 'assets/receipt-logo.png'} alt={logo ? '品牌 Logo' : '收钱吧'}/>
+      {!logo && <div>shouqianba.com</div>}</div>
+    <div className="receipt-instructions"><p>请扫描下方二维码，开具电子发票</p><p className="receipt-english">Please scan QR code for e-invoice</p></div>
+    <div className="receipt-invoice-amount"><p>本次开票金额：¥{amount}</p><p className="receipt-english">Fapiao Amount: ¥{amount}</p></div>
+    <QRImage order={o}/>
+    {qrExpireDays > 0 && <p className="receipt-validity">开票二维码有效期：{qrExpireDays} 天</p>}
+    <div className="dashed"/>
+    <div className="receipt-fields"><p>门店名称：{C.STORES[o.store].name}</p><p>门店编号：{C.STORES[o.store].code||o.store}</p>
+      <p>订单编号：{o.number}</p><p>设备编号：{o.device || '—'}</p><p>订单日期：{C.orderMinute(o).replace('T',' ')}</p></div>
+    <div className="receipt-support">收钱吧提供技术服务支持。</div>
+  </div>;
 }
-function ReceiptPage({ o }) {
-  return <><div className="screen"><Nav title="二维码小票" back={() => go('/order/' + o.id)}/><div className="receipt-shell"><Receipt o={o}/></div><Footer><Button onClick={() => { document.querySelector('.print-visible').innerHTML = document.querySelector('.receipt-shell').innerHTML; window.print(); }}>打印</Button></Footer></div><div className="print-visible" style={{display:'none'}}/></>;
+function ReceiptPage({o}) {
+  const receipt=<Receipt o={o}/>;
+  return <><div className="screen"><Nav title="二维码小票" back={()=>go('/order/'+o.id)}/>
+    <div className="receipt-shell">{receipt}</div><Footer><Button onClick={()=>window.print()}>打印</Button></Footer></div>
+    {ReactDOM.createPortal(<div className="print-visible">{receipt}</div>,document.body)}</>;
 }
 const sumCents = lines => lines.reduce((sum, line) => sum + line.cents, 0);
 const detailMoney = cents => (cents < 0 ? '−¥' : '¥') + C.money(Math.abs(cents));
 
+function returnedQuantityLabel(item) {
+  const quantity = Number(item.returned);
+  if (!(quantity > 0)) return '';
+  return quantity >= Number(item.quantity) ? '已退货' : `已退 ${quantity} ${item.unit}`;
+}
+
 function GoodsSection({goods, returned=false}) {
-  return <section className="section"><h2>{returned ? '退货商品' : '商品信息'}</h2>
-    {goods.map((item,i) => <div className="sale-goods-line" key={i}>
-      <div><strong>{item.name}</strong>{item.returned > 0 && <small>{item.returned === item.quantity ? '已退货' : '已退 '+item.returned+item.unit}</small>}
-        {item.spec && <p className="quiet">{item.spec}</p>}</div>
-      <span>{item.quantity} {item.unit}</span><b>{detailMoney(returned ? -item.cents : item.cents)}</b>
-    </div>)}
-    {returned && <div className="sale-total"><span>退款合计</span><b>{detailMoney(-sumCents(goods))}</b></div>}
+  return <section className="section order-goods" aria-label={returned ? '退换货商品' : '商品信息'}>
+    <h2 className="order-goods-heading"><span>商品名称</span><span>数量</span><span>小计</span></h2>
+    {goods.map((item,i) => {
+      const label = !returned || item.direction === 'charge' ? returnedQuantityLabel(item) : '';
+      return <div className="sale-goods-line" key={i}>
+        <div><strong>{item.name}</strong>{label && <small>{label}</small>}
+          {item.spec && <p className="quiet">{item.spec}</p>}</div>
+        <span>{item.quantity} {item.unit}</span><b>{detailMoney(returned ? C.returnLineCents(item) : item.cents)}</b>
+      </div>;
+    })}
   </section>;
 }
 
 function PaymentSection({payments, returned=false}) {
-  return <section className="section"><h2>{returned ? '退款方式' : '支付方式'}</h2>
-    <dl className="kv-wrap">{payments.map((p,i) => <KV key={i} label={p.name}>{detailMoney(returned ? -p.cents : p.cents)}</KV>)}</dl>
+  return <section className="section"><h2>交易方式</h2>
+    <dl className="kv-wrap">{payments.map((p,i) => {
+      const cents = returned ? C.returnLineCents(p) : p.cents;
+      return <KV key={i} label={p.name}>{(cents > 0 ? '+' : '') + detailMoney(cents)}</KV>;
+    })}</dl>
   </section>;
 }
 
@@ -320,7 +343,7 @@ function RetailSaleSections({o,origin}) {
     {goods.length > 0 && <GoodsSection goods={goods}/>}
     {payments.length > 0 && <PaymentSection payments={payments}/>}
     {returns.length > 0 && <section className="section sale-link-section"><button className="order-action" onClick={() => go('/sale-returns/'+o.id+suffix)}>
-      <strong>退换货订单</strong><span>{returns.length} 笔 · {detailMoney(-sumCents(returns))} ›</span></button></section>}
+      <strong>退换货订单</strong><span>{returns.length} 笔 · {detailMoney(returns.reduce((sum,r)=>sum+C.returnNetCents(r),0))} ›</span></button></section>}
   </>;
 }
 
@@ -332,32 +355,36 @@ function SaleReturns({o,returnNo,origin}) {
   const record = returns.find(r => encodeURIComponent(r.number) === returnNo);
   if (!record) return <div className="screen"><Nav title="退换货订单" back={() => go('/order/'+o.id)}/>
     <main className="content">{returns.map(r => <button key={r.number} className="record return-record" onClick={() => go(listPath+'/'+encodeURIComponent(r.number)+suffix)}>
-      <span className="row"><strong>{r.number}</strong><b>{detailMoney(-r.cents)}</b></span><span className="quiet">{C.dateTime(new Date(r.at)).replace('T',' ')}</span>
+      <span className="row"><strong>{r.number}</strong><b>{detailMoney(C.returnNetCents(r))}</b></span><span className="quiet">{C.dateTime(new Date(r.at)).replace('T',' ')}</span>
     </button>)}</main></div>;
   return <div className="screen"><Nav title="退换货订单详情" back={() => go(listPath+suffix)}/>
-    <main className="content"><section className="section"><h2>订单信息</h2><dl className="kv-wrap">
-      <KV label="退换货单号">{record.number}</KV><KV label="原订单号">{o.number}</KV><KV label="门店名称">{store.name}</KV>
+    <main className="content order-detail-sections"><section className="section"><h2>订单信息</h2><dl className="kv-wrap">
+      <KV label="退换货单号">{record.number}</KV><KV label="订单金额"><strong>{detailMoney(C.returnNetCents(record))}</strong></KV><KV label="原订单号">{o.number}</KV><KV label="门店名称">{store.name}</KV>
       <KV label="门店号">{store.code || o.store}</KV><KV label="退换货时间">{C.dateTime(new Date(record.at)).replace('T',' ')}</KV></dl></section>
       {record.goods?.length > 0 && <GoodsSection goods={record.goods} returned/>}
       {record.payments?.length > 0 && <PaymentSection payments={record.payments} returned/>}</main></div>;
 }
-const requestSourceLabels = {customer:'顾客申请开票', afterSale:'退换货自动开票', system:'系统自动开票'};
-function requestSourceText(request) {
-  // Older saved demo requests used kind to distinguish the customer and return flows.
-  const legacySources = {'首次申请':'customer', '系统重开':'afterSale'};
-  return requestSourceLabels[request.requestSource ?? legacySources[request.kind]] || '来源未知';
+const recordStatusLabels = {
+  '蓝票开票中':'开票中', '蓝票开票成功':'开票成功',
+  '红票开票中':'红冲中', '红票开票成功':'已红冲', '红票开票失败':'红冲失败'
+};
+function RequestException({request}) {
+  const status = C.requestStatus(request);
+  if (!['蓝票开票中','红票开票中','红票开票失败'].includes(status)) return null;
+  const reason = typeof request.reason === 'string' && request.reason.trim();
+  return reason ? <span className="request-exception">{reason}</span> : null;
 }
-
 function ApplicationList({o}) {
   const requests = [...C.applicationRecords(o)].sort((a,b) => b.submittedAt-a.submittedAt);
   return <section className="section request-list"><h2>开票记录</h2>
     {requests.length === 0 && <p className="quiet">暂无开票记录</p>}
     {requests.map(r => <button key={r.id} className="request-link" onClick={() => go('/application/'+o.id+'/'+r.id)}>
-      <span className="request-copy">{requestSourceText(r)}
-        <time className="request-meta">{C.dateTime(r.submittedAt).replace('T',' ')}</time>
-      </span>
-      <span className="request-result"><b>{detailMoney(r.blue?.cents ?? r.cents)}</b>
-        <span className={'request-meta' + (r.redFailed ? ' danger-text' : '')}>{C.requestStatus(r)}</span>
+      <span className="request-copy">
+        <span className="request-top"><b>¥ {C.money(r.cents)}</b>
+          <span className={r.redFailed ? 'danger-text' : ''}>{recordStatusLabels[C.requestStatus(r)]}</span>
+        </span>
+        <span className="request-meta">发起时间：<time>{C.dateTime(r.submittedAt).replace('T',' ')}</time></span>
+        <RequestException request={r}/>
       </span>
       <span className="request-chevron" aria-hidden="true"/>
     </button>)}
@@ -365,11 +392,22 @@ function ApplicationList({o}) {
 }
 
 function ApplicationDetail({o, request:r}) {
+  const status = C.requestStatus(r);
+  const updatedAt = C.requestStatusTime(o,r);
+  const processing = status === '蓝票开票中' || status === '红票开票中';
+  const queryResult = () => {
+    C.tick();
+    const latest = C.order(o.id);
+    const request = latest && C.applicationRecords(latest).find(item => item.id === r.id);
+    notify(request ? recordStatusLabels[C.requestStatus(request)] : '未找到这条开票记录');
+  };
   return <div className="screen"><Nav title="开票记录详情" back={() => go('/order/'+o.id)}/>
     <main className="content"><section className="section">
-      <div className="request-heading"><h2>基本信息</h2><span>{C.requestStatus(r)}</span></div>
-      <dl className="kv-wrap"><KV label="申请来源">{requestSourceText(r)}</KV><KV label="申请金额"><strong>{detailMoney(r.cents)}</strong></KV>
-        <KV label="申请时间">{fmtTime(r.submittedAt)}</KV>{r.redFailed && r.reason && <KV label="失败原因">{r.reason}</KV>}</dl>
+      <div className="request-heading"><h2>基本信息</h2><span className={r.redFailed ? 'danger-text' : ''}>{recordStatusLabels[status]}</span></div>
+      <RequestException request={r}/>
+      <dl className="kv-wrap"><KV label="申请金额"><strong>{detailMoney(r.cents)}</strong></KV>
+        <KV label="发起时间">{fmtTime(r.submittedAt)}</KV>
+        <KV label="更新时间">{updatedAt != null ? fmtTime(updatedAt) : '—'}</KV></dl>
     </section>
     <section className="section"><h2>购方信息</h2><dl className="kv-wrap">
       <KV label="发票抬头">{r.buyer.title}</KV>{r.buyer.type === 'company' && <KV label="购方税号">{r.buyer.taxId}</KV>}
@@ -378,23 +416,18 @@ function ApplicationDetail({o, request:r}) {
       <KV label="销方主体">{r.seller}</KV><KV label="销方税号">{r.sellerTaxNo}</KV>
       <KV label="发票号码">{r.blue?.number}</KV>
       <KV label="发票金额">{r.blue && detailMoney(r.blue.cents)}</KV>
-    </dl></section></main></div>;
+      {r.invoiceNote && <KV label="发票备注"><span className="invoice-note-text">{r.invoiceNote}</span></KV>}
+    </dl></section></main>
+    {processing && <Footer><Button onClick={queryResult}>查询开票结果</Button></Footer>}
+  </div>;
 }
 function OrderDetail({ o, origin }) {
   const unissued=!o.postSale?.full&&!o.cancelled&&!o.application&&!o.invoice;
-  const processing=!o.cancelled && C.applicationRecords(o).some(r => !r.blue || r.reversing);
   const canResend=Boolean(C.resendableRequest(o));
   const status = C.invoiceStatus(o);
   const revoke = async () => {
     const approved = await dialog.confirm({ title: o.invoice ? '确认整单退票？' : '撤销这笔订单？', content: o.invoice ? '确认后，本次申请已开具的发票将全额红冲。' : '撤销后，顾客将无法使用此订单二维码申请开票。', okText: o.invoice ? '确认退票' : '确认撤销', cancelText: o.invoice ? '暂不退票' : '暂不撤销' });
     if (approved) { try { C.cancel(o.id); notify(o.invoice ? '已提交整单退票' : '订单已撤销'); } catch(e) { notify(e.message); } }
-  };
-  const queryResult = () => {
-    C.tick();const latest=C.order(o.id);
-    if(!latest)return notify('未找到这笔订单');
-    const requests = C.applicationRecords(latest);
-    const request = requests.find(r => !r.blue || r.reversing) || requests.at(-1);
-    notify(request ? C.requestStatus(request) : C.invoiceStatus(latest));
   };
   return <div className="screen"><Nav title="订单开票详情" back={() => go(origin === 'query' || origin === 'refund' ? '/query' : '/orders')} right={C.canEditOrder(o)?<button className="nav-revoke" onClick={revoke}>撤销</button>:null}/>
     <main className="content order-detail-sections">
@@ -413,17 +446,17 @@ function OrderDetail({ o, origin }) {
         <KV label="订单金额"><strong>{orderAmountText(o)}</strong></KV>
         <KV label="门店名称">{C.STORES[o.store].name}</KV><KV label="门店号">{C.STORES[o.store].code || o.store}</KV>
         <KV label="订单日期">{C.orderMinute(o).replace('T',' ')}</KV><KV label="创建时间">{fmtTime(o.createdAt)}</KV>
-        {o.note && <KV label="订单备注">{o.note}</KV>}
+        {o.source === 'sync' && o.note && <KV label="订单备注">{o.note}</KV>}
+        {o.invoiceNote && <KV label="发票备注"><span className="invoice-note-text">{o.invoiceNote}</span></KV>}
       </dl></section>
       {o.source === 'sync' && o.sale && <RetailSaleSections o={o} origin={origin}/>}
       {o.source !== 'sync' && <GoodsSection goods={o.items.map(line => {
         const {name, spec, unit} = product(line.product, line.snapshot);
-        return {name, spec, unit, quantity:line.quantity ?? 1, cents:line.cents};
+        return {name, spec, unit, quantity:line.quantity ?? 1, cents:line.cents, returned:line.returned};
       })}/>}
       <ApplicationList o={o}/>
     </main>
     {unissued&&<Footer>{C.canEditOrder(o)&&<Button color="outline" onClick={() => go('/edit/' + o.id)}>修改</Button>}<Button onClick={() => go('/receipt/' + o.id)}>打印二维码</Button></Footer>}
-    {processing&&<Footer><Button onClick={queryResult}>查询开票结果</Button></Footer>}
     {canResend&&<Footer>{o.source === 'manual' && <Button color="outline" onClick={revoke}>整单退票</Button>}<Button onClick={()=>go('/resend/'+o.id)}>重发邮件</Button></Footer>}
   </div>;
 }
@@ -439,16 +472,28 @@ function invoicePdf(o, red) {
   pdf.addFileToVFS('invoice.ttf',window.INVOICE_FONT);pdf.addFont('invoice.ttf','InvoiceCJK','normal');pdf.setFont('InvoiceCJK');
   const ink='#C92A2A',sign=red?'-':'';
   const tax=o.items.reduce((s,i)=>s+Math.round(i.cents-i.cents/(1+product(i.product,i.snapshot).rate)),0);
-  const pageCount=Math.ceil(o.items.length/5);
+  pdf.setFontSize(8);
+  const noteLines=o.invoiceNote ? pdf.splitTextToSize('备注：'+o.invoiceNote,182) : [];
+  const itemPages=Math.ceil(o.items.length/5);
+  const pageCount=itemPages + Math.ceil(Math.max(0,noteLines.length-3)/26);
   for(let pageIndex=0;pageIndex<pageCount;pageIndex++){
     if(pageIndex)pdf.addPage();
+    if (pageIndex >= itemPages) {
+      const start=3+(pageIndex-itemPages)*26;
+      pdf.setFontSize(12);pdf.text('发票备注（续）',14,16);
+      pdf.setFontSize(8);pdf.text(noteLines.slice(start,start+26),14,24);
+      pdf.text('第 '+(pageIndex+1)+' / '+pageCount+' 页',190,141,{align:'right'});
+      continue;
+    }
     pdf.setTextColor(ink);pdf.setDrawColor(ink);pdf.setFontSize(18);pdf.text('电子发票（普通发票）',105,18,{align:'center'});
     pdf.setFontSize(8);pdf.text('演示票样',190,10,{align:'right'});pdf.text('发票号码：'+(red ? o.refund.number || 'H'+o.invoice.number : o.invoice.number),12,30);pdf.text('开票日期：'+C.date(new Date(red?o.refund.completedAt:o.invoice.issuedAt)),132,30);
     pdf.rect(10,35,190,30);pdf.setFontSize(9);pdf.text('购买方：'+o.application.title,14,44);pdf.text('销售方：'+(o.seller || C.STORES[o.store].seller),108,44);
     pdf.setFontSize(7);pdf.text('纳税人识别号：'+(o.application.taxId||'—'),14,55);pdf.text('订单编号：'+(o.number||o.id),108,55);
     pdf.rect(10,65,190,48);pdf.setFontSize(9);pdf.text('项目名称',14,73);pdf.text('规格型号',75,73);pdf.text('单位',98,73);pdf.text('数量',115,73);pdf.text('金额',145,73);pdf.text('税额',180,73);pdf.line(10,77,200,77);
     o.items.slice(pageIndex*5,pageIndex*5+5).forEach((i,k)=>{const p=product(i.product,i.snapshot),vat=Math.round(i.cents-i.cents/(1+p.rate));pdf.text(p.name,14,84+k*6);pdf.text(p.spec||'—',75,84+k*6);pdf.text(p.unit,98,84+k*6);pdf.text(sign+String(i.quantity??1),115,84+k*6);pdf.text(sign+C.money(i.cents-vat),156,84+k*6,{align:'right'});pdf.text(sign+C.money(vat),192,84+k*6,{align:'right'});});
-    pdf.setFontSize(10);pdf.text('价税合计：'+sign+'¥'+C.money(C.total(o)),14,125);pdf.setFontSize(7);pdf.text('仅供功能演示，非真实发票。',14,136);pdf.text('第 '+(pageIndex+1)+' / '+pageCount+' 页',190,136,{align:'right'});
+    pdf.setFontSize(10);pdf.text('价税合计：'+sign+'¥'+C.money(C.total(o)),14,120);
+    if (pageIndex===itemPages-1 && noteLines.length) {pdf.setFontSize(8);pdf.text(noteLines.slice(0,3),14,126);}
+    pdf.setFontSize(7);pdf.text('仅供功能演示，非真实发票。',14,141);pdf.text('第 '+(pageIndex+1)+' / '+pageCount+' 页',190,141,{align:'right'});
     if(red){pdf.setTextColor(ink);pdf.setFontSize(26);pdf.text('红字发票',104,108,{align:'center'});}
   }
   return pdf;
@@ -457,7 +502,7 @@ function InvoicePreview({ o, red, backPath }) {
   const [blob,setBlob] = useState('');
   useEffect(() => { const pdf=invoicePdf(o,red),url=URL.createObjectURL(pdf.output('blob'));setBlob(url);return()=>URL.revokeObjectURL(url); },[o.id,o.invoice.number,red]);
   const tax=o.items.reduce((s,i)=>s+Math.round(i.cents-i.cents/(1+product(i.product,i.snapshot).rate)),0),sign=red?'-':'';
-  return <div className="screen"><Nav title={red?'红字发票':'电子发票'} back={() => go(backPath || '/order/'+o.id)}/><main className="content"><div className="invoice-sheet"><div className="row info"><span>电子发票</span><span>演示票样</span></div><h1>电子发票（普通发票）</h1><div className="info">发票号码：{red ? o.refund.number || 'H'+o.invoice.number : o.invoice.number}<br/>开票日期：{C.date(new Date(red?o.refund.completedAt:o.invoice.issuedAt))}<br/>购买方：{o.application.title}<br/>销售方：{(o.seller || C.STORES[o.store].seller)}</div><table><thead><tr><th>项目名称</th><th>规格型号</th><th>单位</th><th>数量</th><th>金额</th></tr></thead><tbody>{o.items.map((i,k)=><tr key={k}><td>{product(i.product,i.snapshot).name}</td><td>{product(i.product,i.snapshot).spec||'—'}</td><td>{product(i.product,i.snapshot).unit}</td><td>{sign}{i.quantity ?? 1}</td><td>{sign}{C.money(i.cents-Math.round(i.cents-i.cents/(1+product(i.product,i.snapshot).rate)))}</td></tr>)}</tbody></table>{red&&<div className="watermark">红字发票</div>}<div className="info">税额：{sign}¥{C.money(tax)}<br/>价税合计：{sign}¥{C.money(C.total(o))}</div></div></main><Footer><Button color="outline" onClick={()=>{if(blob)window.open(blob,'_blank');}}>打开 PDF</Button><Button onClick={()=>invoicePdf(o,red).save((red?'红字发票_':'电子发票_')+o.id+'.pdf')}>下载 PDF</Button></Footer></div>;
+  return <div className="screen"><Nav title={red?'红字发票':'电子发票'} back={() => go(backPath || '/order/'+o.id)}/><main className="content"><div className="invoice-sheet"><div className="row info"><span>电子发票</span><span>演示票样</span></div><h1>电子发票（普通发票）</h1><div className="info">发票号码：{red ? o.refund.number || 'H'+o.invoice.number : o.invoice.number}<br/>开票日期：{C.date(new Date(red?o.refund.completedAt:o.invoice.issuedAt))}<br/>购买方：{o.application.title}<br/>销售方：{(o.seller || C.STORES[o.store].seller)}</div><table><thead><tr><th>项目名称</th><th>规格型号</th><th>单位</th><th>数量</th><th>金额</th></tr></thead><tbody>{o.items.map((i,k)=><tr key={k}><td>{product(i.product,i.snapshot).name}</td><td>{product(i.product,i.snapshot).spec||'—'}</td><td>{product(i.product,i.snapshot).unit}</td><td>{sign}{i.quantity ?? 1}</td><td>{sign}{C.money(i.cents-Math.round(i.cents-i.cents/(1+product(i.product,i.snapshot).rate)))}</td></tr>)}</tbody></table>{red&&<div className="watermark">红字发票</div>}<div className="info">税额：{sign}¥{C.money(tax)}<br/>价税合计：{sign}¥{C.money(C.total(o))}</div>{o.invoiceNote && <p className="invoice-note-text">备注：{o.invoiceNote}</p>}</div></main><Footer><Button color="outline" onClick={()=>{if(blob)window.open(blob,'_blank');}}>打开 PDF</Button><Button onClick={()=>invoicePdf(o,red).save((red?'红字发票_':'电子发票_')+o.id+'.pdf')}>下载 PDF</Button></Footer></div>;
 }
 function App() {
   const [invoiceQuery,setInvoiceQuery] = useState(initialInvoiceQuery);
@@ -487,7 +532,7 @@ function App() {
     const request=C.applicationRecords(o).find(r => r.id === rev);
     if (!request) return <OrderDetail o={o} origin={origin}/>;
     if ((role==='blue'||role==='red') && request[role]) {
-      const preview={...o, items:request.items, seller:request.seller, application:request.buyer, invoice:request.blue,
+      const preview={...o, items:request.items, invoiceNote:request.invoiceNote || '', seller:request.seller, application:request.buyer, invoice:request.blue,
         refund:request.red && {number:request.red.number, completedAt:request.red.issuedAt}};
       return <InvoicePreview key={request[role].number} o={preview} red={role==='red'} backPath={'/application/'+o.id+'/'+rev}/>;
     }

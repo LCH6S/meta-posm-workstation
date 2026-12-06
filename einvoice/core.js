@@ -8,7 +8,7 @@
   };
   STORES.sqb900={id:'sqb900',brandId:'700002',name:'其他品牌示例门店',device:'POS-900-01',seller:'其他品牌演示有限公司',sellerTaxNo:'DEMOOTHERBRAND001'};
   const PRODUCTS = [
-    { id: 'clothes', name: '服装', category: '服装', spec: '', unit: '件', default: true, rate: 0.13 },
+    { id: 'clothes', name: '服装', category: '服装', spec: '', unit: '件', rate: 0.13 },
     { id: 'shoes', name: '鞋子', category: '鞋', spec: '', unit: '双', rate: 0.13 },
     { id: 'accessory', name: '服饰配件', category: '配件', spec: '', unit: '件', rate: 0.13 },
     { id: 'bag', name: '箱包', category: '箱包', spec: '', unit: '个', rate: 0.13 }
@@ -24,10 +24,23 @@
   const total = o => sumAmounts(o.items);
   const money = n => (n / 100).toFixed(2);
   let cache;
+  function projects(db = read()) {
+    const allowed = db.storeCatalog?.sqb002?.productIds;
+    return Array.isArray(allowed) ? PRODUCTS.filter(p => allowed.includes(p.id)) : PRODUCTS;
+  }
+  function receiptSettings(brandId) {
+    return read().brandReceipts?.[brandId] || {};
+  }
+  function setReceiptSettings(patch) {
+    return commit(db => {
+      db.brandReceipts ||= {};
+      db.brandReceipts[CURRENT_BRAND_ID] = {...db.brandReceipts[CURRENT_BRAND_ID], ...patch};
+    });
+  }
   function requestSnapshot(o, buyer, items, submittedAt, requestSource = buyer.requestSource || 'customer') {
     const {type, title, taxId, email} = buyer;
     const {seller, sellerTaxNo} = STORES[o.store];
-    return {requestSource, submittedAt, buyer:{type, title, taxId, email}, seller, sellerTaxNo,
+    return {requestSource, submittedAt, invoiceNote:o.invoiceNote || '', buyer:{type, title, taxId, email}, seller, sellerTaxNo,
       items:items.map(item => ({...item})), cents:sumAmounts(items)};
   }
 
@@ -43,7 +56,8 @@
       // Each garment in these fixtures costs 100 yuan.
       const items = [{product:'clothes', quantity:blue.cents / 10000, cents:blue.cents}];
       return {...requestSnapshot(o, o.application, items, submittedAt, index ? 'afterSale' : 'customer'),
-        id:String(index+1), blue, red, reversing:blue.state === '红冲中'};
+        id:String(index+1), blue, red, reversing:blue.state === '红冲中', reason:blue.reason,
+        reversalStartedAt:blue.state === '红冲中' ? o.sale.returns[index]?.at : undefined};
     });
     if (o.postSale.stage === 'reissuing' && total(o) > 0) {
       requests.push({...requestSnapshot(o, o.application, o.items, o.sale.returns[0].at, 'afterSale'),
@@ -61,7 +75,8 @@
     const red = o.refund?.status === 'success' && blue ? {number:o.refund.number || 'H'+blue.number,
       issuedAt:o.refund.completedAt, cents:-snapshot.cents, original:blue.number} : null;
     return [{...snapshot, id:'1', blue, red, reversing:o.refund?.status === 'processing',
-      redFailed:o.refund?.status === 'failed', reason:o.refund?.reason}];
+      redFailed:o.refund?.status === 'failed', reversalStartedAt:o.refund?.startedAt ?? o.cancelledAt,
+      reversalFailedAt:o.refund?.failedAt, reason:o.refund ? o.refund.reason : o.application.reason}];
   }
 
   const normalize = db => { for (const [id,store] of Object.entries(db.storeCatalog||{})) STORES[id]={...STORES[id],...store}; for (const o of db.orders) { o.source ??= 'manual'; if(!o.brandId&&brandOf(o))o.brandId=brandOf(o); if (!String(o.number??'').trim()) o.number=o.id; for (const i of o.items) if (i.quantity == null) i.quantity = 1; } return db; };
@@ -76,6 +91,13 @@
       [{ product: 'bag', cents: 128000, quantity: 1 }]
     ].map((items, index) => ({ id: 'KPPROCESSING00' + (index + 1), number: 'XS20261115P00' + (index + 1), date: today, time:clock.format(now), note: '', store: 'sqb002', device: 'POS-002-01', rev: 1, createdAt: now - (index + 1) * 60000, updatedAt: now - (index + 1) * 30000, cancelled: false, items, application: { ...purchaser, submittedAt: now - (index + 1) * 30000 }, invoice: null, refund: null, log: [{ text: '消费者已提交开票申请', at: now - (index + 1) * 30000 }] }));
   }
+  function blueExceptionSample(now = Date.now()) {
+    const order = processingSamples(now)[0];
+    order.id = 'KPCHANNELBLUE01';
+    order.number = 'CHANNEL01';
+    order.application.reason = '开票员未登录认证，请联系开票员完成登录认证。';
+    return order;
+  }
   // Example upstream retail data, kept separate from invoice lines and red-letter refunds.
   function sampleRetailSale(createdAt, number='SYNC1001', giftCardCents=3000) {
     return {
@@ -89,6 +111,24 @@
         goods:[{name:'格纹围巾',spec:'灰色 / 均码',quantity:1,unit:'条',cents:10000}],
         payments:[{name:'微信支付',cents:10000}]}]
     };
+  }
+  // Older return orders store refunded amounts as positive magnitudes without direction.
+  const returnLineCents = line => line.direction === 'charge' ? Math.abs(line.cents) : -Math.abs(line.cents);
+  function returnNetCents(record) {
+    const lines = record.goods?.length ? record.goods : record.payments;
+    return lines?.length ? lines.reduce((total,line)=>total + returnLineCents(line),0) : returnLineCents(record);
+  }
+  function exchangeSample(now = Date.now()) {
+    const saleOrder = syncedSample(now);
+    const number = 'EXCHANGE01';
+    const sale = sampleRetailSale(saleOrder.createdAt,number,0);
+    const exchange = sale.returns[0];
+    exchange.goods.push({name:'针织围巾',spec:'米色 / 均码',unit:'条',quantity:1,cents:15000,direction:'charge'});
+    exchange.payments.push({name:'微信支付',cents:15000,direction:'charge'});
+    exchange.direction='charge';
+    exchange.cents=returnNetCents(exchange);
+    return {...saleOrder,id:'KPEXCHANGE01',number,sale,updatedAt:exchange.at,
+      items:[{product:'clothes',quantity:1,cents:19800},{product:'accessory',quantity:1,cents:15000}]};
   }
   function syncedSample(now = Date.now()) {
     const createdAt = now - 3600000;
@@ -115,7 +155,7 @@
       const sale = afterSale ? sampleRetailSale(createdAt,sample.number,sample.giftCardCents) : null;
       const submittedAt = (sale ? sale.returns[0].at : createdAt) + 60000;
       const issuedAt = submittedAt + 30000;
-      const invoiceCents = sale ? sumAmounts(sale.payments) - sumAmounts(sale.returns) - sample.giftCardCents : sample.cents;
+      const invoiceCents = sale ? sumAmounts(sale.payments) + sale.returns.reduce((total,r)=>total+returnNetCents(r),0) - sample.giftCardCents : sample.cents;
       const o = {
         id:'KPISSUEDDEMO0'+serial, number:sample.number, source:sample.source,
         brandId:CURRENT_BRAND_ID, store:'sqb002', device:sample.source === 'manual' ? CURRENT_DEVICE_ID : null,
@@ -141,9 +181,10 @@
       {code:'03',returned:3,stage:'reversing'},
       {code:'04',returned:3,stage:'reversed'},
       {code:'05',returned:3,stage:'neverIssued'},
-      {code:'06',returned:3,stage:'reversed',repeat:true}
+      {code:'06',returned:3,stage:'reversed',repeat:true},
+      {code:'07',returned:3,stage:'reversing',redReason:'渠道处理红冲请求超时。'}
     ];
-    return cases.map(({code,returned,stage,repeat}) => {
+    return cases.map(({code,returned,stage,repeat,redReason}) => {
       const createdAt = now - (90 + Number(code))*60000;
       const at = minutes => createdAt + minutes*60000;
       const number = 'AFTER'+code;
@@ -163,6 +204,7 @@
       if (stage !== 'neverIssued') {
         application = {type:'company',title:'上海悦行科技有限公司',taxId:'91310000MA1DEMO001',email:'finance@example.com',submittedAt:at(5)};
         const old = ticket('首次蓝票',gross,10,stage==='reversing' ? '红冲中' : '已红冲');
+        if (redReason) old.reason = redReason;
         if (stage !== 'reversing') ticket('红票',-gross,32,'已开具',old.number);
         if (stage === 'reissued' || repeat) {
           const blue = ticket('重开蓝票',2*unit,35,repeat ? '已红冲' : '当前有效');
@@ -192,7 +234,7 @@
       make('KP202611130002', 'OTHER20261113', 56900, { store: 'sqb003', device: 'POS-003-01' }),
       make('KP202611130001', 'LOCALOTHERDEVICE', 15900, { device: 'POS-002-02' })
     ];
-    return { version: 1, sequence: 6, orders: [...postSaleSamples(now), ...issuedSamples(now,true), ...issuedSamples(now), syncedSample(now), ...processingSamples(now, today), ...orders, otherBrandSample(now)], samplePacks: ['processing-v1','brand-scope-v1','sync-source-v1','issued-orders-v1','issued-after-sale-v1','post-sale-v1','request-source-v1','manual-issued-v1'], lastCreated: orders[0].id };
+    return { version: 1, sequence: 6, orders: [exchangeSample(now), blueExceptionSample(now), ...postSaleSamples(now), ...issuedSamples(now,true), ...issuedSamples(now), syncedSample(now), ...processingSamples(now, today), ...orders, otherBrandSample(now)], samplePacks: ['processing-v1','brand-scope-v1','sync-source-v1','issued-orders-v1','issued-after-sale-v1','post-sale-v1','request-source-v1','manual-issued-v1','channel-exceptions-v1','mixed-exchange-v1'], lastCreated: orders[0].id };
   }
   function brandOf(order){return String(order.brandId||STORES[order.store]?.brandId||'');}
   function inBrand(order){return brandOf(order)===CURRENT_BRAND_ID;}
@@ -211,6 +253,7 @@
   function validate(input) {
     if (textLength(String(input.number??'').trim()) > 36) throw new Error('订单编号最多36个字符');
     if (String(input.number??'').trim() && !/^[A-Za-z0-9]+$/.test(String(input.number).trim())) throw new Error('订单编号仅支持英文字母和数字');
+    if (textLength(input.invoiceNote) > 200) throw new Error('发票备注最多200个字符');
     if (textLength(input.note) > 200) throw new Error('订单备注最多200个字符');
     if (!input.items.length) throw new Error('请选择至少一个开票商品');
     if (input.items.some(i => !PRODUCTS.some(p => p.id === i.product))) throw new Error('开票商品已更新，请重新选择开票商品');
@@ -227,7 +270,11 @@
       const now = Date.now();
       if (!id && db.demoSettings?.manualInvoiceEnabled !== true) throw new Error('本门店未开通手动录单开票');
       const active={...STORES.sqb002,id:'sqb002',brandId:CURRENT_BRAND_ID,device:CURRENT_DEVICE_ID};
-      db.storeCatalog ||= {};db.storeCatalog[active.id]=active;
+      db.storeCatalog ||= {};db.storeCatalog[active.id]={...db.storeCatalog[active.id],...active};
+      const availableIds=new Set(projects(db).map(p=>p.id));
+      const original=id && db.orders.find(o=>o.id===id && inBrand(o));
+      for (const item of original?.items || []) availableIds.add(item.product);
+      if (input.items.some(item=>!availableIds.has(item.product))) throw new Error('本门店可用商品已更新，请重新选择');
       db.projectCatalog ||= {};
       input.items=input.items.map(i=>{const snapshot={...PRODUCTS.find(p=>p.id===i.product)};db.projectCatalog[i.product]=snapshot;return {...i,snapshot};});
       if (id) {
@@ -266,7 +313,7 @@
       if (o.source !== 'manual') throw new Error(o.invoice ? '系统同步订单不可退票' : '系统同步订单不可撤销');
       if (o.application && !o.invoice) throw new Error('正在开票，暂不能撤销，请先查询开票结果');
       o.cancelled = true; o.cancelledAt = Date.now(); log(o, '订单已撤销，开票二维码失效');
-      if (o.invoice) { o.refund = { status: 'processing', dueAt: Date.now() + 4500 }; log(o, '关联发票全额红冲中'); }
+      if (o.invoice) { o.refund = { status: 'processing', startedAt:o.cancelledAt, dueAt:o.cancelledAt + 4500 }; log(o, '关联发票全额红冲中'); }
       return o;
     });
   }
@@ -275,6 +322,16 @@
     if (request.red) return '红票开票成功';
     if (request.reversing) return '红票开票中';
     return request.blue ? '蓝票开票成功' : '蓝票开票中';
+  }
+  function requestStatusTime(o, request) {
+    if (request.redFailed) return request.reversalFailedAt;
+    if (request.red) return request.red.issuedAt;
+    if (request.reversing) {
+      // Older fixed full-return examples have one return event that initiated the reversal.
+      const returns = o.sale?.returns;
+      return request.reversalStartedAt ?? (o.postSale?.stage === 'reversing' && returns?.length === 1 ? returns[0].at : undefined);
+    }
+    return request.blue ? request.blue.issuedAt : request.submittedAt;
   }
   function resendableRequest(o) {
     if (!o || o.cancelled || o.refund) return null;
@@ -300,7 +357,7 @@
       if (o.application?.dueAt <= now && !o.invoice) {
         o.invoice = { number: '26' + String(o.application.submittedAt).padStart(18, '0'), issuedAt: now };
         log(o, '发票已开具'); changed = true;
-        if (o.cancelled) { o.refund = { status: 'processing', dueAt: now + 4500 }; log(o, '取消后出票成功，系统自动全额红冲'); }
+        if (o.cancelled) { o.refund = { status: 'processing', startedAt:now, dueAt:now + 4500 }; log(o, '取消后出票成功，系统自动全额红冲'); }
       }
       if (o.refund?.status === 'processing' && o.refund.dueAt <= now) {
         o.refund.status = 'success'; o.refund.completedAt = now; log(o, '关联发票全额红冲成功'); changed = true;
@@ -314,7 +371,7 @@
     if (o.invoice || requests.some(request => request.blue)) return '已开票';
     return requests.length ? '开票中' : '未开票';
   }
-  root.DemoCore = { KEY, STORES, PRODUCTS, CURRENT_BRAND_ID, CURRENT_DEVICE_ID, inBrand, listOrders, queryOrders, dateTime, orderMinute, canEditOrder, applicationRecords, requestStatus, resendableRequest, projects:()=>PRODUCTS, getProject:id=>PRODUCTS.find(p=>p.id===id)||read().projectCatalog?.[id]||{id,name:"开票商品",unit:"件",spec:"",rate:0.13}, activeStore:()=>({...STORES.sqb002,id:"sqb002",brandId:CURRENT_BRAND_ID,device:CURRENT_DEVICE_ID}), manualAvailable:()=>read().demoSettings?.manualInvoiceEnabled===true, entryVisible:()=>read().demoSettings?.invoiceEntryVisible!==false, setDemoSettings:values=>commit(db=>{db.demoSettings={...db.demoSettings,...values};}), date, money, total, textLength, limitText, read, write, seed, order, save, apply, cancel, resend, tick, invoiceStatus };
+  root.DemoCore = { KEY, STORES, PRODUCTS, returnLineCents, returnNetCents, receiptSettings, setReceiptSettings, CURRENT_BRAND_ID, CURRENT_DEVICE_ID, inBrand, listOrders, queryOrders, dateTime, orderMinute, canEditOrder, applicationRecords, requestStatus, requestStatusTime, resendableRequest, projects, getProject:id=>PRODUCTS.find(p=>p.id===id)||read().projectCatalog?.[id]||{id,name:"开票商品",unit:"件",spec:"",rate:0.13}, activeStore:()=>({...STORES.sqb002,id:"sqb002",brandId:CURRENT_BRAND_ID,device:CURRENT_DEVICE_ID}), manualAvailable:()=>read().demoSettings?.manualInvoiceEnabled===true, entryVisible:()=>read().demoSettings?.invoiceEntryVisible!==false, setDemoSettings:values=>commit(db=>{db.demoSettings={...db.demoSettings,...values};}), date, money, total, textLength, limitText, read, write, seed, order, save, apply, cancel, resend, tick, invoiceStatus };
   const initial = read();let migrated=!localStorage.getItem(KEY);
   if (!initial.samplePacks?.includes('processing-v1')) {
     for (const sample of processingSamples()) if (!initial.orders.some(o => o.id === sample.id)) initial.orders.push(sample);
@@ -360,6 +417,18 @@
       !initial.orders.some(o => o.id === sample.id));
     initial.orders.unshift(...additions);
     initial.samplePacks.push('manual-issued-v1');
+    migrated = true;
+  }
+  if (!initial.samplePacks.includes('channel-exceptions-v1')) {
+    const examples = [blueExceptionSample(), postSaleSamples().find(o => o.id === 'KPAFTER07')];
+    initial.orders.unshift(...examples.filter(example => !initial.orders.some(o => o.id === example.id)));
+    initial.samplePacks.push('channel-exceptions-v1');
+    migrated = true;
+  }
+  if (!initial.samplePacks.includes('mixed-exchange-v1')) {
+    const sample = exchangeSample();
+    if (!initial.orders.some(o => o.id === sample.id)) initial.orders.unshift(sample);
+    initial.samplePacks.push('mixed-exchange-v1');
     migrated = true;
   }
   for (const o of initial.orders) {

@@ -44,12 +44,7 @@ sunmi-p3 {
 .p3-app .p3-layer .meta-confirm { position:absolute; inset:0; height:fit-content; }
 .p3-app .meta-toast { position:absolute; }
 @media print {
-  body:has(.print-visible) { display:block; padding:0; }
-  body:has(.print-visible) sunmi-p3, body:has(.print-visible) .stage,
-  .p3-page .p3-glass,.p3-review .p3-glass,.p3-app:has(.print-visible),.p3-view:has(.print-visible) {
-    display:contents!important; filter:none; transform:none; container-type:normal;
-  }
-  sunmi-p3::after,.pane-head { display:none!important; }
+  body:has(> .print-visible) { display:block; padding:0; margin:0; }
 }
 /* Expose the camera from the same official photograph above the application. */
 sunmi-p3::after {

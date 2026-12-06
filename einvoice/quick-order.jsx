@@ -17,8 +17,6 @@ function InlineOrderInfo({info, setInfo, errors, initialTime}) {
     const [year,month,day] = dayPart.split('-');
     summary.push((year === today.slice(0,4) ? '' : year+'年') + Number(month)+'月'+Number(day)+'日 '+time);
   }
-  if (errors.note) summary.push('订单备注待修正');
-  else if (info.note.trim()) summary.push('已填备注');
   return <section className="qo-order-info" aria-label="订单信息">
     <h2>订单信息</h2>
     <div className="qo-inline-field">
@@ -35,10 +33,6 @@ function InlineOrderInfo({info, setInfo, errors, initialTime}) {
         <input id="qo-date" type="datetime-local" step="60" value={info.date} max={today+'T23:59'} aria-invalid={!!errors.date}
           onChange={e => update('date',e.target.value)}/></div>
       {errors.date && <p role="alert">{errors.date}</p>}
-      <div className="qo-inline-field"><label htmlFor="qo-note">订单备注</label>
-        <textarea id="qo-note" rows={2} value={info.note} placeholder="选填" aria-invalid={!!errors.note}
-          onChange={e => update('note',e.target.value)}/></div>
-      {errors.note && <p role="alert">{errors.note}</p>}
     </div>
     <button className="qo-more-info" aria-label="更多订单信息" aria-expanded={expanded} aria-controls="qo-extra"
       onClick={() => setExpanded(value => !value)}>
@@ -63,6 +57,7 @@ function RecordedItemEditor({row, projects, onCancel, onDelete, onSave}) {
     <main className="qo-edit-fields">
       <label htmlFor="record-project">开票商品</label>
       <select id="record-project" value={draft.product} onChange={e => setDraft(previous => ({...previous, product:e.target.value, snapshot:undefined}))}>
+        {!projects.some(p => p.id === row.product) && <option value={row.product}>{product(row.product,row.snapshot).name}</option>}
         {projects.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
       </select>
       <label htmlFor="record-quantity">数量（{product(draft.product).unit}）</label>
@@ -124,12 +119,10 @@ function QuickOrder({recordId, order=null, origin}) {
   const detailPath = order && (origin === 'query' ? '/query-order/' : '/order/') + order.id;
   const [originalRev] = useState(order?.rev);
   const projects = C.projects();
-  const defaultProject = new URLSearchParams(location.search).get('default') === 'none'
-    ? null : projects.find(p => p.default);
   const nextLineId = React.useRef(0);
   const makeLine = p => ({lineId:nextLineId.current++, product:p.id, amount:'', quantity:'1', recorded:false});
   const [initialRows] = useState(() => {
-    if (!order) return defaultProject ? [makeLine(defaultProject)] : [];
+    if (!order) return projects.length === 1 ? [makeLine(projects[0])] : [];
     return order.items.map(item => ({
       lineId:nextLineId.current++, product:item.product, amount:C.money(item.cents),
       quantity:String(item.quantity ?? 1), recorded:true, snapshot:item.snapshot
@@ -146,8 +139,8 @@ function QuickOrder({recordId, order=null, origin}) {
   const [panel, setPanel] = useState('');
   const [initialTime] = useState(() => C.dateTime());
   const [initialInfo] = useState(() => order
-    ? {number:order.number, date:C.orderMinute(order), note:order.note || ''}
-    : {number:'', date:initialTime, note:''});
+    ? {number:order.number, date:C.orderMinute(order), invoiceNote:order.invoiceNote || ''}
+    : {number:'', date:initialTime, invoiceNote:''});
   const [info, setInfo] = useState(initialInfo);
   const saving = React.useRef(false);
   const amountField = React.useRef(null);
@@ -168,8 +161,8 @@ function QuickOrder({recordId, order=null, origin}) {
   const orderRows = rows.filter(row => row.recorded || Number(row.amount) !== 0);
   const total = orderRows.reduce((sum, row) => sum + Math.round(Number(row.amount) * 100), 0);
   const validItems = orderRows.length > 0 && orderRows.every(row => !amountMessage(row.amount) && !quantityMessage(row.quantity));
-  const canAdd = validItems && orderRows.length === rows.length;
-  const infoErrors = {number:numberMessage(info.number), date:orderMinuteError(info.date), note:noteMessage(info.note)};
+  const canAdd = projects.length > 0 && validItems && orderRows.length === rows.length;
+  const infoErrors = {number:numberMessage(info.number), date:orderMinuteError(info.date), invoiceNote:invoiceNoteMessage(info.invoiceNote)};
   const canCreate = validItems && !Object.values(infoErrors).some(Boolean);
   const changeRow = (patch, index = active) => setRows(previous => previous.map((r, i) => i === index ? {...r, ...patch} : r));
   React.useLayoutEffect(() => {
@@ -191,6 +184,10 @@ function QuickOrder({recordId, order=null, origin}) {
       setRows(previous => [...previous.map(row => row.recorded ? row : {...row, recorded:true}), added]);
     }
   });
+  const addProduct = () => {
+    if (projects.length === 1) choose(projects[0]);
+    else setPanel('add');
+  };
   const deleteEditingRecord = async () => {
     const row = editingRecord;
     if (!row) return;
@@ -261,6 +258,7 @@ function QuickOrder({recordId, order=null, origin}) {
     <span>{p.name}</span><small>{p.unit}</small><span aria-hidden="true">›</span></button>);
   const records = rows.filter(row => row.recorded).reverse();
   const lineList = () => <div className="qo-lines" aria-label="已录商品">
+    <div className="qo-lines-heading"><span>商品</span><span>数量</span><span>小计</span></div>
     {records.map(row => {
       const item = product(row.product,row.snapshot);
       return <button key={row.lineId} className="qo-line-edit" onClick={() => go(formPath+'/record/'+row.lineId)}>
@@ -276,11 +274,11 @@ function QuickOrder({recordId, order=null, origin}) {
     <main className="qo-entry-sections">
       <section className={'qo-project-section' + (rows.length ? '' : ' qo-first')} aria-label="开票商品">
       {!rows.length ? (projects.length ? <button type="button" className="qo-select-first" aria-haspopup="dialog"
-        onClick={() => setPanel('add')}>选择开票商品<span aria-hidden="true">›</span></button>
+        onClick={addProduct}>选择开票商品<span aria-hidden="true">›</span></button>
         : <p className="quiet">本门店暂无可用开票商品</p>) : <>
         {selected ? <section className="qo-current-item" aria-label="当前开票商品">
           <div className="qo-item-head">
-            <button className="qo-project" aria-label={'更换开票商品：'+selectedProject.name} onClick={() => setPanel('replace')}>{selectedProject.name}<span>⌄</span></button>
+            {projects.length > 1 ? <button className="qo-project" aria-label={'更换开票商品：'+selectedProject.name} onClick={() => setPanel('replace')}>{selectedProject.name}<span>⌄</span></button> : <strong className="qo-project">{selectedProject.name}</strong>}
             <CurrentQuantity key={selected.lineId} value={selected.quantity} unit={selectedProject.unit} onChange={quantity => changeRow({quantity})}/>
           </div>
           <div className="qo-money">
@@ -313,6 +311,12 @@ function QuickOrder({recordId, order=null, origin}) {
       </>}
       </section>
       <InlineOrderInfo initialTime={initialTime} info={info} setInfo={setInfo} errors={infoErrors}/>
+      <section className="qo-order-info qo-invoice-note">
+        <h2><label htmlFor="qo-invoice-note">发票备注</label></h2>
+        <textarea id="qo-invoice-note" rows={2} value={info.invoiceNote} placeholder="选填，内容将显示在发票票面"
+          aria-invalid={!!infoErrors.invoiceNote} onChange={e=>setInfo({...info,invoiceNote:e.target.value})}/>
+        {infoErrors.invoiceNote && <p role="alert">{infoErrors.invoiceNote}</p>}
+      </section>
     </main>
     {rows.length > 0 && <div className="qo-dock">
         {previewKeys && !panel && <div className="qo-preview-keys" role="group" aria-label="金额键盘"
@@ -324,7 +328,7 @@ function QuickOrder({recordId, order=null, origin}) {
             </button>)}
         </div>}
         <div className="qo-actions">
-        <button className="qo-add" disabled={!canAdd} onClick={() => setPanel('add')}>＋ 添加商品</button>
+        <button className="qo-add" disabled={!canAdd} onClick={addProduct}>＋ 添加商品</button>
         <button className="qo-submit" disabled={!canCreate} onClick={saveOrder}><span>{order ? '保存修改' : '创建订单'}</span><span className="qo-submit-total">¥{C.money(total)}</span></button>
         </div>
       </div>}

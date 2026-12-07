@@ -744,7 +744,7 @@ function QuickOrder({
     className: "qo-option",
     key: p.id,
     onClick: () => choose(p)
-  }, React.createElement("span", null, p.name), React.createElement("small", null, p.favorite ? '常用 · ' : '', p.unit), React.createElement("span", {
+  }, React.createElement("span", null, p.name), React.createElement("small", null, p.unit), React.createElement("span", {
     "aria-hidden": "true"
   }, "\u203A")));
   const records = rows.filter(row => row.recorded).reverse();

@@ -576,7 +576,7 @@ function QuickOrder({recordId, order=null, origin}) {
     })) go(detailPath || '/invoicing');
   };
   const options = projects.map(p => <button className="qo-option" key={p.id} onClick={() => choose(p)}>
-    <span>{p.name}</span><small>{p.favorite ? '常用 · ' : ''}{p.unit}</small><span aria-hidden="true">›</span></button>);
+    <span>{p.name}</span><small>{p.unit}</small><span aria-hidden="true">›</span></button>);
   const records = rows.filter(row => row.recorded).reverse();
   const lineList = () => <div className="qo-lines" aria-label="已录商品">
     <div className="qo-lines-heading"><span>商品</span><span>数量</span><span>小计</span></div>

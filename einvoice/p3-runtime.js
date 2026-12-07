@@ -712,7 +712,7 @@ function QuickOrder({
         okText: order ? '确认保存' : '确认创建'
       });
       if (!confirmed || location.hash !== route) return;
-      const saved = C.save({
+      const commitOrder = () => C.save({
         ...info,
         date: info.date.slice(0, 10),
         time: info.date.slice(11),
@@ -722,6 +722,7 @@ function QuickOrder({
           cents: Math.round(Number(row.amount) * 100)
         }))
       }, order?.id, originalRev);
+      const saved = navigator.locks ? await navigator.locks.request(C.KEY + '-save', commitOrder) : commitOrder();
       go(detailPath || '/order/' + saved.id);
       notify(order ? '订单已修改，已生成新二维码' : '订单已创建');
     } catch (e) {
@@ -743,7 +744,7 @@ function QuickOrder({
     className: "qo-option",
     key: p.id,
     onClick: () => choose(p)
-  }, React.createElement("span", null, p.name), React.createElement("small", null, p.unit), React.createElement("span", {
+  }, React.createElement("span", null, p.name), React.createElement("small", null, p.favorite ? '常用 · ' : '', p.unit), React.createElement("span", {
     "aria-hidden": "true"
   }, "\u203A")));
   const records = rows.filter(row => row.recorded).reverse();
@@ -1362,7 +1363,7 @@ function InvoiceQuery({
     error: '',
     ...patch
   }));
-  const lookup = (term, byReceipt = false) => {
+  const lookup = (term, byReceipt = false, byId = false) => {
     const value = term.trim();
     if (!value) {
       update({
@@ -1372,7 +1373,8 @@ function InvoiceQuery({
     }
     const store = form.store.trim(),
       register = form.register.trim();
-    const matches = C.queryOrders(value, db).filter(o => byReceipt || (!store || store === (C.STORES[o.store]?.code || o.store)) && (!register || register === (o.sale?.register || o.device)));
+    const candidates = byId ? db.orders.filter(o => C.inBrand(o) && o.id === value) : C.queryOrders(value, db);
+    const matches = candidates.filter(o => byReceipt || (!store || store === (C.STORES[o.store]?.code || o.store)) && (!register || register === (o.sale?.register || o.device)));
     update({
       number: byReceipt ? form.number : value,
       results: matches.length > 1 ? matches.map(o => o.id) : null,
@@ -1406,7 +1408,7 @@ function InvoiceQuery({
     }
     const byReceipt = scanner === 'receipt' || isQR;
     setScanner('');
-    lookup(term, byReceipt);
+    lookup(term, byReceipt, isQR);
   };
   const back = () => {
     if (form.results) update({
@@ -1729,14 +1731,15 @@ const orderMinuteError = value => {
 };
 const invoiceNoteMessage = value => C.textLength(value) > 200 ? '发票备注最多200个字符' : '';
 const receiptDateFormat = new Intl.DateTimeFormat('zh-CN', {
-  timeZone: 'Asia/Shanghai',
+  timeZone: 'UTC',
   year: 'numeric',
   month: 'long',
   day: 'numeric'
 });
-function receiptExpiryDate(createdAt, days) {
-  if (!Number.isFinite(createdAt) || !Number.isInteger(days) || days <= 0) return '';
-  const end = new Date(createdAt + days * 86400000);
+function receiptExpiryDate(saleDate, days) {
+  const start = Date.parse(saleDate + 'T00:00:00Z');
+  if (!Number.isFinite(start) || !Number.isInteger(days) || days <= 0) return '';
+  const end = new Date(start + days * 86400000);
   return Number.isFinite(end.getTime()) ? receiptDateFormat.format(end) : '';
 }
 function Receipt({
@@ -1750,7 +1753,7 @@ function Receipt({
     logo,
     qrExpireDays
   } = C.receiptSettings(o.brandId || C.STORES[o.store]?.brandId);
-  const expiryDate = receiptExpiryDate(o.createdAt, qrExpireDays);
+  const expiryDate = receiptExpiryDate(o.date, qrExpireDays);
   return React.createElement("div", {
     className: "receipt invoice-receipt"
   }, React.createElement("div", {

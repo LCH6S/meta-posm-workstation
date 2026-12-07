@@ -236,9 +236,10 @@ function QuickOrder({recordId, order=null, origin}) {
         cancelText:'继续编辑', okText:order ? '确认保存' : '确认创建'
       });
       if (!confirmed || location.hash !== route) return;
-      const saved = C.save({...info, date:info.date.slice(0,10), time:info.date.slice(11), items:orderRows.map(row => ({
+      const commitOrder = () => C.save({...info, date:info.date.slice(0,10), time:info.date.slice(11), items:orderRows.map(row => ({
         product:row.product, quantity:Number(row.quantity), cents:Math.round(Number(row.amount)*100)
       }))},order?.id,originalRev);
+      const saved = navigator.locks ? await navigator.locks.request(C.KEY+'-save',commitOrder) : commitOrder();
       go(detailPath || '/order/' + saved.id);
       notify(order ? '订单已修改，已生成新二维码' : '订单已创建');
     } catch (e) {
@@ -255,7 +256,7 @@ function QuickOrder({recordId, order=null, origin}) {
     })) go(detailPath || '/invoicing');
   };
   const options = projects.map(p => <button className="qo-option" key={p.id} onClick={() => choose(p)}>
-    <span>{p.name}</span><small>{p.unit}</small><span aria-hidden="true">›</span></button>);
+    <span>{p.name}</span><small>{p.favorite ? '常用 · ' : ''}{p.unit}</small><span aria-hidden="true">›</span></button>);
   const records = rows.filter(row => row.recorded).reverse();
   const lineList = () => <div className="qo-lines" aria-label="已录商品">
     <div className="qo-lines-heading"><span>商品</span><span>数量</span><span>小计</span></div>

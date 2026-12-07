@@ -26,7 +26,16 @@
   let cache;
   function projects(db = read()) {
     const allowed = db.storeCatalog?.sqb002?.productIds;
-    return Array.isArray(allowed) ? PRODUCTS.filter(p => allowed.includes(p.id)) : PRODUCTS;
+    const favorites=new Set(db.demoSettings?.favoriteProducts || []);
+    return PRODUCTS.filter(p=>!Array.isArray(allowed) || allowed.includes(p.id))
+      .map(p=>({...p,favorite:favorites.has(p.id)}))
+      .sort((a,b)=>Number(b.favorite)-Number(a.favorite));
+  }
+  function manualAvailable(db=read()) {
+    const settings=db.demoSettings;
+    if (!settings?.manualInvoiceEnabled) return false;
+    const selected=(settings.manualStoreIds || []).includes('sqb002');
+    return settings.manualScope==='specified' ? selected : !selected;
   }
   function receiptSettings(brandId) {
     const demoDefaults = brandId === CURRENT_BRAND_ID ? {qrExpireDays:30} : {};
@@ -245,7 +254,7 @@
     return db.orders.filter(o => inBrand(o) && inScope(o)).filter(o => !q || o.number.includes(q) || o.id.includes(q));
   }
   function queryOrders(query,db=read()){
-    const q=String(query||'').trim();return q?listOrders('brand','',db).filter(o=>o.number===q||o.id===q):[];
+    const q=String(query||'').trim();return q?listOrders('brand','',db).filter(o=>o.number===q):[];
   }
   function otherBrandSample(now=Date.now()) {return {id:'KPOtherBrand001',number:'OTHERBRAND001',brandId:'700002',date:date(),note:'',store:'sqb900',device:'POS-900-01',rev:1,createdAt:now-45000,updatedAt:now-30000,cancelled:false,items:[{product:'clothes',cents:88800,quantity:1}],application:{type:'company',title:'其他品牌购方示例',taxId:'DEMOOTHERBUYER001',email:'demo@example.com',submittedAt:now-40000},invoice:{number:'26000000000000000900',issuedAt:now-30000},refund:null,log:[]};}
   function commit(fn) { const db = read(); const value = fn(db); write(db); return value; }
@@ -269,13 +278,17 @@
     validate(input);
     return commit(db => {
       const now = Date.now();
-      if (!id && db.demoSettings?.manualInvoiceEnabled !== true) throw new Error('本门店未开通手动录单开票');
+      if (!id && !manualAvailable(db)) throw new Error('本门店未开通手动录单开票');
       const active={...STORES.sqb002,id:'sqb002',brandId:CURRENT_BRAND_ID,device:CURRENT_DEVICE_ID};
       db.storeCatalog ||= {};db.storeCatalog[active.id]={...db.storeCatalog[active.id],...active};
       const availableIds=new Set(projects(db).map(p=>p.id));
       const original=id && db.orders.find(o=>o.id===id && inBrand(o));
       for (const item of original?.items || []) availableIds.add(item.product);
       if (input.items.some(item=>!availableIds.has(item.product))) throw new Error('本门店可用商品已更新，请重新选择');
+      const number=String(input.number || '').trim() || (id || '');
+      if (number && db.orders.some(o=>inBrand(o) && o.id!==id && o.number===number)) {
+        throw new Error('销售订单号在本品牌内已存在，请核对原订单');
+      }
       db.projectCatalog ||= {};
       input.items=input.items.map(i=>{const snapshot={...PRODUCTS.find(p=>p.id===i.product)};db.projectCatalog[i.product]=snapshot;return {...i,snapshot};});
       if (id) {
@@ -372,7 +385,7 @@
     if (o.invoice || requests.some(request => request.blue)) return '已开票';
     return requests.length ? '开票中' : '未开票';
   }
-  root.DemoCore = { KEY, STORES, PRODUCTS, returnLineCents, returnNetCents, receiptSettings, setReceiptSettings, CURRENT_BRAND_ID, CURRENT_DEVICE_ID, inBrand, listOrders, queryOrders, dateTime, orderMinute, canEditOrder, applicationRecords, requestStatus, requestStatusTime, resendableRequest, projects, getProject:id=>PRODUCTS.find(p=>p.id===id)||read().projectCatalog?.[id]||{id,name:"开票商品",unit:"件",spec:"",rate:0.13}, activeStore:()=>({...STORES.sqb002,id:"sqb002",brandId:CURRENT_BRAND_ID,device:CURRENT_DEVICE_ID}), manualAvailable:()=>read().demoSettings?.manualInvoiceEnabled===true, entryVisible:()=>read().demoSettings?.invoiceEntryVisible!==false, setDemoSettings:values=>commit(db=>{db.demoSettings={...db.demoSettings,...values};}), date, money, total, textLength, limitText, read, write, seed, order, save, apply, cancel, resend, tick, invoiceStatus };
+  root.DemoCore = { KEY, STORES, PRODUCTS, returnLineCents, returnNetCents, receiptSettings, setReceiptSettings, CURRENT_BRAND_ID, CURRENT_DEVICE_ID, inBrand, listOrders, queryOrders, dateTime, orderMinute, canEditOrder, applicationRecords, requestStatus, requestStatusTime, resendableRequest, projects, getProject:id=>PRODUCTS.find(p=>p.id===id)||read().projectCatalog?.[id]||{id,name:"开票商品",unit:"件",spec:"",rate:0.13}, activeStore:()=>({...STORES.sqb002,id:"sqb002",brandId:CURRENT_BRAND_ID,device:CURRENT_DEVICE_ID}), manualAvailable, entryVisible:()=>read().demoSettings?.invoiceEntryVisible!==false, setDemoSettings:values=>commit(db=>{db.demoSettings={...db.demoSettings,...values};}), date, money, total, textLength, limitText, read, write, seed, order, save, apply, cancel, resend, tick, invoiceStatus };
   const initial = read();let migrated=!localStorage.getItem(KEY);
   if (!initial.samplePacks?.includes('processing-v1')) {
     for (const sample of processingSamples()) if (!initial.orders.some(o => o.id === sample.id)) initial.orders.push(sample);

@@ -165,11 +165,12 @@ function initialInvoiceQuery() {
 function InvoiceQuery({db, form, setForm}) {
   const [scanner,setScanner] = useState('');
   const update = patch => setForm(previous => ({...previous,error:'',...patch}));
-  const lookup = (term, byReceipt=false) => {
+  const lookup = (term, byReceipt=false, byId=false) => {
     const value = term.trim();
     if (!value) {update({error:'请输入销售订单号'});return;}
     const store = form.store.trim(), register = form.register.trim();
-    const matches = C.queryOrders(value,db).filter(o => byReceipt ||
+    const candidates=byId ? db.orders.filter(o=>C.inBrand(o) && o.id===value) : C.queryOrders(value,db);
+    const matches = candidates.filter(o => byReceipt ||
       ((!store || store === (C.STORES[o.store]?.code || o.store)) &&
        (!register || register === (o.sale?.register || o.device))));
     update({number:byReceipt ? form.number : value, results:matches.length > 1 ? matches.map(o => o.id) : null,
@@ -190,7 +191,7 @@ function InvoiceQuery({db, form, setForm}) {
     }
     const byReceipt = scanner === 'receipt' || isQR;
     setScanner('');
-    lookup(term,byReceipt);
+    lookup(term,byReceipt,isQR);
   };
   const back = () => {
     if (form.results) update({results:null});
@@ -310,17 +311,18 @@ const orderMinuteError = value => {
 };
 const invoiceNoteMessage=value=>C.textLength(value)>200?'发票备注最多200个字符':'';
 const receiptDateFormat = new Intl.DateTimeFormat('zh-CN', {
-  timeZone:'Asia/Shanghai', year:'numeric', month:'long', day:'numeric'
+  timeZone:'UTC', year:'numeric', month:'long', day:'numeric'
 });
-function receiptExpiryDate(createdAt, days) {
-  if (!Number.isFinite(createdAt) || !Number.isInteger(days) || days <= 0) return '';
-  const end = new Date(createdAt + days * 86400000);
+function receiptExpiryDate(saleDate, days) {
+  const start=Date.parse(saleDate+'T00:00:00Z');
+  if (!Number.isFinite(start) || !Number.isInteger(days) || days <= 0) return '';
+  const end = new Date(start + days * 86400000);
   return Number.isFinite(end.getTime()) ? receiptDateFormat.format(end) : '';
 }
 function Receipt({o}) {
   const amount=Number(C.money(C.total(o))).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
   const {logo,qrExpireDays}=C.receiptSettings(o.brandId || C.STORES[o.store]?.brandId);
-  const expiryDate = receiptExpiryDate(o.createdAt, qrExpireDays);
+  const expiryDate = receiptExpiryDate(o.date, qrExpireDays);
   return <div className="receipt invoice-receipt">
     <div className="receipt-brand"><img src={logo || 'assets/receipt-logo.png'} alt={logo ? '品牌 Logo' : '收钱吧'}/>
       {!logo && <div>shouqianba.com</div>}</div>

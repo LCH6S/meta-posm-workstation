@@ -92,18 +92,21 @@ function CurrentQuantity({value, unit, onChange}) {
     badge.current?.focus({preventScroll:true});
   };
   if (!open) return <button ref={badge} type="button" className="qo-quantity" aria-expanded={false}
-    aria-label={'修改数量，当前 '+value+' '+unit} onClick={() => {
+    aria-label={'修改数量，当前 '+value+' '+unit}
+    onPointerDown={e=>{if(e.button===0)e.preventDefault();}} onClick={() => {
       original.current = value;
       ReactDOM.flushSync(() => setOpen(true));
       group.current?.focus({preventScroll:true});
     }}><span>×{value} {unit}</span></button>;
   return <div className="qo-qty-editor" ref={group} tabIndex={-1} role="group" aria-label="调整商品数量"
-    onBlur={e => {if (!e.currentTarget.contains(e.relatedTarget) && !error) setOpen(false);}}
+    onBlur={e => {if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget) && !error) setOpen(false);}}
     onKeyDown={e => {
       if (e.key === 'Escape') {onChange(original.current); close();}
       if (e.key === 'Enter' && e.target.tagName === 'INPUT' && !error) {e.preventDefault(); close();}
     }}>
-    <div className="qo-stepper">
+    <div className="qo-stepper" onPointerDown={e=>{
+      if(e.button===0 && e.target.closest('button'))e.preventDefault();
+    }}>
       <button type="button" aria-label="减少数量" disabled={!!error || Number(value) <= 1} onClick={() => step(-1)}>−</button>
       <label><input aria-label="当前商品数量" inputMode="decimal" value={value} aria-invalid={!!error}
         onFocus={e => e.target.select()} onChange={e => onChange(e.target.value.replace(/[０-９．]/g, c => String.fromCharCode(c.charCodeAt(0)-0xfee0)))}/>
@@ -129,7 +132,7 @@ function CurrentItemInput({selected, selectedProject, inputId, onReplace, onQuan
                 onPointerUp={e => {if (e.pointerType === 'mouse' && e.currentTarget.closest('.p3-app')) setPreviewKeys(true);}}
                 onChange={e => changeAmount(e.target.value)}
                 onBlur={e => {
-                  if (!e.relatedTarget?.closest?.('.quick-order button')) setPreviewKeys(false);
+                  if (!e.relatedTarget?.closest?.('.quick-order button, .qo-compose button, .qo-qty-editor')) setPreviewKeys(false);
                   if (selected.amount.endsWith('.')) changeAmount(selected.amount.slice(0,-1));
                 }}
                 onKeyDown={e => {if (e.key === 'Enter') {e.preventDefault(); e.currentTarget.blur();}}}/>

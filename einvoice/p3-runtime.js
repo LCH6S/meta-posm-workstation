@@ -178,7 +178,8 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
     onClose
   }) {
     const ref = useRef(null),
-      close = useRef(onClose);
+      close = useRef(onClose),
+      backdropPress = useRef(false);
     close.current = onClose;
     useEffect(() => {
       if (!visible) return;
@@ -201,8 +202,15 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
     }, children);
     return device ? ReactDOM.createPortal(React.createElement("div", {
       className: "p3-layer",
+      onPointerDownCapture: e => {
+        backdropPress.current = e.target === e.currentTarget;
+      },
+      onPointerCancel: () => {
+        backdropPress.current = false;
+      },
       onClick: e => {
-        if (e.target === e.currentTarget) onClose?.();
+        if (backdropPress.current && e.target === e.currentTarget) onClose?.();
+        backdropPress.current = false;
       }
     }, sheet), device) : sheet;
   }
@@ -501,6 +509,9 @@ function CurrentQuantity({
     className: "qo-quantity",
     "aria-expanded": false,
     "aria-label": '修改数量，当前 ' + value + ' ' + unit,
+    onPointerDown: e => {
+      if (e.button === 0) e.preventDefault();
+    },
     onClick: () => {
       original.current = value;
       ReactDOM.flushSync(() => setOpen(true));
@@ -516,7 +527,7 @@ function CurrentQuantity({
     role: "group",
     "aria-label": "\u8C03\u6574\u5546\u54C1\u6570\u91CF",
     onBlur: e => {
-      if (!e.currentTarget.contains(e.relatedTarget) && !error) setOpen(false);
+      if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget) && !error) setOpen(false);
     },
     onKeyDown: e => {
       if (e.key === 'Escape') {
@@ -529,7 +540,10 @@ function CurrentQuantity({
       }
     }
   }, React.createElement("div", {
-    className: "qo-stepper"
+    className: "qo-stepper",
+    onPointerDown: e => {
+      if (e.button === 0 && e.target.closest('button')) e.preventDefault();
+    }
   }, React.createElement("button", {
     type: "button",
     "aria-label": "\u51CF\u5C11\u6570\u91CF",
@@ -601,7 +615,7 @@ function CurrentItemInput({
     },
     onChange: e => changeAmount(e.target.value),
     onBlur: e => {
-      if (!e.relatedTarget?.closest?.('.quick-order button')) setPreviewKeys(false);
+      if (!e.relatedTarget?.closest?.('.quick-order button, .qo-compose button, .qo-qty-editor')) setPreviewKeys(false);
       if (selected.amount.endsWith('.')) changeAmount(selected.amount.slice(0, -1));
     },
     onKeyDown: e => {

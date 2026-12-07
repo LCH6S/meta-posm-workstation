@@ -52,7 +52,7 @@
     };
   }
   function HotPopup({visible,children,onClose}){
-    const ref=useRef(null), close=useRef(onClose);
+    const ref=useRef(null), close=useRef(onClose), backdropPress=useRef(false);
     close.current=onClose;
     useEffect(()=>{
       if(!visible)return;
@@ -63,7 +63,13 @@
     },[visible]);
     if(!visible)return null;
     const sheet=<dialog className="meta-sheet" ref={ref} onCancel={e=>{e.preventDefault();onClose?.();}} onClick={e=>{if(!device && e.target===ref.current)onClose?.();}}>{children}</dialog>;
-    return device ? ReactDOM.createPortal(<div className="p3-layer" onClick={e=>{if(e.target===e.currentTarget)onClose?.();}}>{sheet}</div>,device) : sheet;
+    return device ? ReactDOM.createPortal(<div className="p3-layer"
+      onPointerDownCapture={e=>{backdropPress.current=e.target===e.currentTarget;}}
+      onPointerCancel={()=>{backdropPress.current=false;}}
+      onClick={e=>{
+        if(backdropPress.current && e.target===e.currentTarget)onClose?.();
+        backdropPress.current=false;
+      }}>{sheet}</div>,device) : sheet;
   }
   function HotDatePicker({visible,value,max,onClose,onConfirm,title}){
     const [v,setV]=useState('');useEffect(()=>{if(visible)setV(DemoCore.date(value||new Date()));},[visible]);

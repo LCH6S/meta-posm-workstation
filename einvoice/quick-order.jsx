@@ -114,7 +114,7 @@ function CurrentQuantity({value, unit, onChange}) {
   </div>;
 }
 
-function QuickOrder({recordId, order=null, origin}) {
+function QuickOrder({recordId, order=null, origin, inlineAdd=false}) {
   const formPath = order ? '/edit/' + order.id : '/new';
   const detailPath = order && (origin === 'query' ? '/query-order/' : '/order/') + order.id;
   const [originalRev] = useState(order?.rev);
@@ -257,6 +257,7 @@ function QuickOrder({recordId, order=null, origin}) {
   };
   const options = projects.map(p => <button className="qo-option" key={p.id} onClick={() => choose(p)}>
     <span>{p.name}</span><small>{p.unit}</small><span aria-hidden="true">›</span></button>);
+  const addButton = <button className="qo-add" disabled={!canAdd} onClick={addProduct}>＋ 添加商品</button>;
   const records = rows.filter(row => row.recorded).reverse();
   const lineList = () => <div className="qo-lines" aria-label="已录商品">
     <div className="qo-lines-heading"><span>商品</span><span>数量</span><span>小计</span></div>
@@ -308,6 +309,7 @@ function QuickOrder({recordId, order=null, origin}) {
             </span>
           </div>
         </section> : null}
+        {inlineAdd && addButton}
         {records.length > 0 && lineList()}
       </>}
       </section>
@@ -328,8 +330,8 @@ function QuickOrder({recordId, order=null, origin}) {
               {key === '退格' ? '⌫' : key}
             </button>)}
         </div>}
-        <div className="qo-actions">
-        <button className="qo-add" disabled={!canAdd} onClick={addProduct}>＋ 添加商品</button>
+        <div className={inlineAdd ? "qo-actions qo-submit-only" : "qo-actions"}>
+        {!inlineAdd && addButton}
         <button className="qo-submit" disabled={!canCreate} onClick={saveOrder}><span>{order ? '保存修改' : '创建订单'}</span><span className="qo-submit-total">¥{C.money(total)}</span></button>
         </div>
       </div>}

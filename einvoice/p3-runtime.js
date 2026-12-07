@@ -554,7 +554,8 @@ function CurrentQuantity({
 function QuickOrder({
   recordId,
   order = null,
-  origin
+  origin,
+  inlineAdd = false
 }) {
   const formPath = order ? '/edit/' + order.id : '/new';
   const detailPath = order && (origin === 'query' ? '/query-order/' : '/order/') + order.id;
@@ -747,6 +748,11 @@ function QuickOrder({
   }, React.createElement("span", null, p.name), React.createElement("small", null, p.unit), React.createElement("span", {
     "aria-hidden": "true"
   }, "\u203A")));
+  const addButton = React.createElement("button", {
+    className: "qo-add",
+    disabled: !canAdd,
+    onClick: addProduct
+  }, "\uFF0B \u6DFB\u52A0\u5546\u54C1");
   const records = rows.filter(row => row.recorded).reverse();
   const lineList = () => React.createElement("div", {
     className: "qo-lines",
@@ -865,7 +871,7 @@ function QuickOrder({
     stroke: "white",
     strokeWidth: "1.5",
     strokeLinecap: "round"
-  })))))) : null, records.length > 0 && lineList())), React.createElement(InlineOrderInfo, {
+  })))))) : null, inlineAdd && addButton, records.length > 0 && lineList())), React.createElement(InlineOrderInfo, {
     initialTime: initialTime,
     info: info,
     setInfo: setInfo,
@@ -902,12 +908,8 @@ function QuickOrder({
     onMouseDown: e => e.preventDefault(),
     onClick: () => pressPreviewKey(key)
   }, key === '退格' ? '⌫' : key))), React.createElement("div", {
-    className: "qo-actions"
-  }, React.createElement("button", {
-    className: "qo-add",
-    disabled: !canAdd,
-    onClick: addProduct
-  }, "\uFF0B \u6DFB\u52A0\u5546\u54C1"), React.createElement("button", {
+    className: inlineAdd ? "qo-actions qo-submit-only" : "qo-actions"
+  }, !inlineAdd && addButton, React.createElement("button", {
     className: "qo-submit",
     disabled: !canCreate,
     onClick: saveOrder
@@ -2383,7 +2385,9 @@ function App() {
     search: recordSearch,
     setSearch: setRecordSearch
   });
+  const inlineAdd = document.body.classList.contains('p3-review') && db.demoSettings?.reviewAddPosition === 'inline';
   if (section === 'new') return React.createElement(QuickOrder, {
+    inlineAdd: inlineAdd,
     recordId: id === 'record' ? rev : undefined
   });
   if (!section) return React.createElement(Home, null);
@@ -2434,6 +2438,7 @@ function App() {
     });
   }
   if (section === 'edit') return C.canEditOrder(o) ? React.createElement(QuickOrder, {
+    inlineAdd: inlineAdd,
     key: o.id,
     order: o,
     origin: origin,

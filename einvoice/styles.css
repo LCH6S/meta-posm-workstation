@@ -100,7 +100,7 @@
 .qo-sheet { padding:8px 20px calc(18px + var(--safe)); }
 .qo-sheet-head { margin-bottom:8px; }
 .qo-sheet label { display:block; margin:14px 0 6px; font-size:14px; color:var(--sub); }
-.qo-sheet input,.qo-sheet textarea,.qo-edit-fields input,.qo-edit-fields select { width:100%; min-height:45px; padding:10px 12px; border:1px solid var(--border); border-radius:4px; background:white; font-size:16px; }
+.qo-sheet input,.qo-sheet select,.qo-sheet textarea,.qo-edit-fields input,.qo-edit-fields select { width:100%; min-height:45px; padding:10px 12px; border:1px solid var(--border); border-radius:4px; background:white; font-size:16px; }
 .qo-input-wrap { display:flex; align-items:center; border:1px solid var(--border); border-radius:4px; }
 .qo-input-wrap input { border:0; flex:1; }
 .qo-input-wrap button { min-width:44px; min-height:44px; display:grid; place-items:center; }
@@ -228,3 +228,6 @@
 
 .qo-project-section > .qo-add { width:100%; margin-top:8px; }
 .qo-actions.qo-submit-only { grid-template-columns:1fr; }
+
+.qo-pinned-add { flex:none; padding:10px 20px; background:white; border-bottom:1px solid var(--line); }
+.qo-pinned-add .meta-button,.qo-compose .meta-button { width:100%; min-height:46px; }

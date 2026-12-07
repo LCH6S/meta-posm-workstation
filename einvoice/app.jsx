@@ -560,8 +560,8 @@ function App() {
   }}/>;
   if(section==='query'||section==='refund')return <InvoiceQuery db={db} form={invoiceQuery} setForm={setInvoiceQuery}/>;
   if(section==='orders')return <OrderList db={db} search={recordSearch} setSearch={setRecordSearch}/>;
-  const inlineAdd=document.body.classList.contains('p3-review') && db.demoSettings?.reviewAddPosition==='inline';
-  if(section==='new')return <QuickOrder inlineAdd={inlineAdd} recordId={id === 'record' ? rev : undefined}/>;
+  const addMode=document.body.classList.contains('p3-review') ? db.demoSettings?.reviewAddPosition : 'bottom';
+  if(section==='new')return <QuickOrder addMode={addMode} recordId={id === 'record' ? rev : undefined}/>;
   if(!section)return <Home/>;
   if(!o)return <div className="screen"><Nav title="电子发票" back={()=>go(origin==='query'?'/query':'/orders')}/><div className="not-found">未找到这笔订单</div></div>;
   if(section==='sale-returns' && o.source==='sync' && o.sale?.returns?.length) {
@@ -577,7 +577,7 @@ function App() {
     }
     return <ApplicationDetail o={o} request={request}/>;
   }
-  if(section==='edit')return C.canEditOrder(o)?<QuickOrder inlineAdd={inlineAdd} key={o.id} order={o} origin={origin} recordId={rev==='record'||rev==='item'?role:undefined}/>:<OrderDetail o={o} origin={origin}/>;
+  if(section==='edit')return C.canEditOrder(o)?<QuickOrder addMode={addMode} key={o.id} order={o} origin={origin} recordId={rev==='record'||rev==='item'?role:undefined}/>:<OrderDetail o={o} origin={origin}/>;
   if(section==='resend') {
     const request=C.resendableRequest(o);
     return request ? <ResendInvoice key={request.blue.number} o={o} request={request}/> : <OrderDetail o={o} origin={origin}/>;

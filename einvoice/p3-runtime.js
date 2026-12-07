@@ -551,12 +551,72 @@ function CurrentQuantity({
     role: "alert"
   }, error));
 }
+function ProductEntrySheet({
+  projects,
+  initial,
+  onCancel,
+  onSave
+}) {
+  const [productId, setProductId] = useState(initial?.product || (projects.length === 1 ? projects[0].id : ''));
+  const [quantity, setQuantity] = useState(initial?.quantity ?? '1');
+  const [amount, setAmount] = useState(initial?.amount ?? '');
+  const item = projects.find(p => p.id === productId);
+  const qtyError = quantityMessage(quantity);
+  const priceError = amount.length > 12 ? '金额最多12个字符' : amountMessage(amount);
+  return React.createElement("div", {
+    className: "qo-sheet qo-compose"
+  }, React.createElement("div", {
+    className: "qo-sheet-head"
+  }, React.createElement("h2", null, "\u6DFB\u52A0\u5F00\u7968\u5546\u54C1"), React.createElement("button", {
+    onClick: onCancel
+  }, "\u53D6\u6D88")), React.createElement("label", {
+    htmlFor: "compose-product"
+  }, "\u5F00\u7968\u5546\u54C1"), React.createElement("select", {
+    id: "compose-product",
+    value: productId,
+    onChange: e => setProductId(e.target.value)
+  }, React.createElement("option", {
+    value: "",
+    disabled: true
+  }, "\u8BF7\u9009\u62E9\u5F00\u7968\u5546\u54C1"), projects.map(p => React.createElement("option", {
+    key: p.id,
+    value: p.id
+  }, p.name))), React.createElement("label", {
+    htmlFor: "compose-quantity"
+  }, "\u6570\u91CF", item && '（' + item.unit + '）'), React.createElement("input", {
+    id: "compose-quantity",
+    inputMode: "decimal",
+    value: quantity,
+    onChange: e => setQuantity(e.target.value)
+  }), qtyError && React.createElement("p", {
+    role: "alert"
+  }, qtyError), React.createElement("label", {
+    htmlFor: "compose-amount"
+  }, "\u5546\u54C1\u603B\u4EF7\uFF08\u5143\uFF09"), React.createElement("input", {
+    id: "compose-amount",
+    inputMode: "decimal",
+    placeholder: "0.00",
+    value: amount,
+    onChange: e => setAmount(normalizeAmountInput(e.target.value))
+  }), amount && priceError && React.createElement("p", {
+    role: "alert"
+  }, priceError), React.createElement(Button, {
+    disabled: !item || !!qtyError || !!priceError,
+    onClick: () => onSave({
+      product: productId,
+      quantity,
+      amount
+    })
+  }, "\u4FDD\u5B58\u5546\u54C1"));
+}
 function QuickOrder({
   recordId,
   order = null,
   origin,
-  inlineAdd = false
+  addMode = 'bottom'
 }) {
+  const inlineAdd = addMode === 'inline',
+    popupAdd = addMode === 'popup';
   const formPath = order ? '/edit/' + order.id : '/new';
   const detailPath = order && (origin === 'query' ? '/query-order/' : '/order/') + order.id;
   const [originalRev] = useState(order?.rev);
@@ -615,9 +675,22 @@ function QuickOrder({
   }, []);
   const selected = rows[active];
   const selectedProject = selected && product(selected.product);
-  const orderRows = rows.filter(row => row.recorded || Number(row.amount) !== 0);
+  const orderRows = rows.filter(row => row.recorded || !popupAdd && Number(row.amount) !== 0);
   const total = orderRows.reduce((sum, row) => sum + Math.round(Number(row.amount) * 100), 0);
   const validItems = orderRows.length > 0 && orderRows.every(row => !amountMessage(row.amount) && !quantityMessage(row.quantity));
+  useEffect(() => {
+    setPreviewKeys(false);
+    setPanel(popupAdd && selected?.amount ? 'compose' : '');
+  }, [addMode]);
+  const saveComposedLine = fields => {
+    const line = {
+      ...fields,
+      lineId: selected?.lineId ?? nextLineId.current++,
+      recorded: true
+    };
+    setRows(previous => [...previous.filter(row => row.recorded), line]);
+    setPanel('');
+  };
   const canAdd = projects.length > 0 && validItems && orderRows.length === rows.length;
   const infoErrors = {
     number: numberMessage(info.number),
@@ -778,12 +851,19 @@ function QuickOrder({
   }, React.createElement(Nav, {
     title: order ? '修改订单' : '手动录单开票',
     back: back
-  }), React.createElement("main", {
+  }), popupAdd && React.createElement("div", {
+    className: "qo-pinned-add"
+  }, React.createElement(Button, {
+    disabled: !projects.length,
+    onClick: () => setPanel('compose')
+  }, "\uFF0B \u6DFB\u52A0\u5546\u54C1")), React.createElement("main", {
     className: "qo-entry-sections"
   }, React.createElement("section", {
     className: 'qo-project-section' + (rows.length ? '' : ' qo-first'),
     "aria-label": "\u5F00\u7968\u5546\u54C1"
-  }, !rows.length ? projects.length ? React.createElement("button", {
+  }, popupAdd ? React.createElement(React.Fragment, null, records.length > 0 && lineList(), !projects.length && React.createElement("p", {
+    className: "quiet"
+  }, "\u672C\u95E8\u5E97\u6682\u65E0\u53EF\u7528\u5F00\u7968\u5546\u54C1")) : !rows.length ? projects.length ? React.createElement("button", {
     type: "button",
     className: "qo-select-first",
     "aria-haspopup": "dialog",
@@ -892,9 +972,9 @@ function QuickOrder({
     })
   }), infoErrors.invoiceNote && React.createElement("p", {
     role: "alert"
-  }, infoErrors.invoiceNote))), rows.length > 0 && React.createElement("div", {
+  }, infoErrors.invoiceNote))), (popupAdd || rows.length > 0) && React.createElement("div", {
     className: "qo-dock"
-  }, previewKeys && !panel && React.createElement("div", {
+  }, !popupAdd && previewKeys && !panel && React.createElement("div", {
     className: "qo-preview-keys",
     role: "group",
     "aria-label": "\u91D1\u989D\u952E\u76D8",
@@ -908,14 +988,22 @@ function QuickOrder({
     onMouseDown: e => e.preventDefault(),
     onClick: () => pressPreviewKey(key)
   }, key === '退格' ? '⌫' : key))), React.createElement("div", {
-    className: inlineAdd ? "qo-actions qo-submit-only" : "qo-actions"
-  }, !inlineAdd && addButton, React.createElement("button", {
+    className: inlineAdd || popupAdd ? "qo-actions qo-submit-only" : "qo-actions"
+  }, !inlineAdd && !popupAdd && addButton, React.createElement("button", {
     className: "qo-submit",
     disabled: !canCreate,
     onClick: saveOrder
   }, React.createElement("span", null, order ? '保存修改' : '创建订单'), React.createElement("span", {
     className: "qo-submit-total"
   }, "\xA5", C.money(total))))), React.createElement(HotPopup, {
+    visible: popupAdd && panel === 'compose',
+    onClose: () => setPanel('')
+  }, popupAdd && panel === 'compose' && React.createElement(ProductEntrySheet, {
+    projects: projects,
+    initial: selected,
+    onSave: saveComposedLine,
+    onCancel: () => setPanel('')
+  })), React.createElement(HotPopup, {
     visible: panel === 'add' || panel === 'replace',
     onClose: () => setPanel('')
   }, React.createElement("div", {
@@ -2385,9 +2473,9 @@ function App() {
     search: recordSearch,
     setSearch: setRecordSearch
   });
-  const inlineAdd = document.body.classList.contains('p3-review') && db.demoSettings?.reviewAddPosition === 'inline';
+  const addMode = document.body.classList.contains('p3-review') ? db.demoSettings?.reviewAddPosition : 'bottom';
   if (section === 'new') return React.createElement(QuickOrder, {
-    inlineAdd: inlineAdd,
+    addMode: addMode,
     recordId: id === 'record' ? rev : undefined
   });
   if (!section) return React.createElement(Home, null);
@@ -2438,7 +2526,7 @@ function App() {
     });
   }
   if (section === 'edit') return C.canEditOrder(o) ? React.createElement(QuickOrder, {
-    inlineAdd: inlineAdd,
+    addMode: addMode,
     key: o.id,
     order: o,
     origin: origin,

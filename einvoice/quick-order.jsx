@@ -114,7 +114,32 @@ function CurrentQuantity({value, unit, onChange}) {
   </div>;
 }
 
-function QuickOrder({recordId, order=null, origin, inlineAdd=false}) {
+function ProductEntrySheet({projects, initial, onCancel, onSave}) {
+  const [productId,setProductId]=useState(initial?.product || (projects.length===1 ? projects[0].id : ''));
+  const [quantity,setQuantity]=useState(initial?.quantity ?? '1');
+  const [amount,setAmount]=useState(initial?.amount ?? '');
+  const item=projects.find(p=>p.id===productId);
+  const qtyError=quantityMessage(quantity);
+  const priceError=amount.length>12 ? '金额最多12个字符' : amountMessage(amount);
+  return <div className="qo-sheet qo-compose">
+    <div className="qo-sheet-head"><h2>添加开票商品</h2><button onClick={onCancel}>取消</button></div>
+    <label htmlFor="compose-product">开票商品</label>
+    <select id="compose-product" value={productId} onChange={e=>setProductId(e.target.value)}>
+      <option value="" disabled>请选择开票商品</option>
+      {projects.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}
+    </select>
+    <label htmlFor="compose-quantity">数量{item && '（'+item.unit+'）'}</label>
+    <input id="compose-quantity" inputMode="decimal" value={quantity} onChange={e=>setQuantity(e.target.value)}/>
+    {qtyError && <p role="alert">{qtyError}</p>}
+    <label htmlFor="compose-amount">商品总价（元）</label>
+    <input id="compose-amount" inputMode="decimal" placeholder="0.00" value={amount} onChange={e=>setAmount(normalizeAmountInput(e.target.value))}/>
+    {amount && priceError && <p role="alert">{priceError}</p>}
+    <Button disabled={!item || !!qtyError || !!priceError} onClick={()=>onSave({product:productId,quantity,amount})}>保存商品</Button>
+  </div>;
+}
+
+function QuickOrder({recordId, order=null, origin, addMode='bottom'}) {
+  const inlineAdd=addMode==='inline', popupAdd=addMode==='popup';
   const formPath = order ? '/edit/' + order.id : '/new';
   const detailPath = order && (origin === 'query' ? '/query-order/' : '/order/') + order.id;
   const [originalRev] = useState(order?.rev);
@@ -158,9 +183,18 @@ function QuickOrder({recordId, order=null, origin, inlineAdd=false}) {
   }, []);
   const selected = rows[active];
   const selectedProject = selected && product(selected.product);
-  const orderRows = rows.filter(row => row.recorded || Number(row.amount) !== 0);
+  const orderRows = rows.filter(row => row.recorded || (!popupAdd && Number(row.amount) !== 0));
   const total = orderRows.reduce((sum, row) => sum + Math.round(Number(row.amount) * 100), 0);
   const validItems = orderRows.length > 0 && orderRows.every(row => !amountMessage(row.amount) && !quantityMessage(row.quantity));
+  useEffect(()=>{
+    setPreviewKeys(false);
+    setPanel(popupAdd && selected?.amount ? 'compose' : '');
+  },[addMode]);
+  const saveComposedLine = fields => {
+    const line = {...fields,lineId:selected?.lineId ?? nextLineId.current++,recorded:true};
+    setRows(previous=>[...previous.filter(row=>row.recorded),line]);
+    setPanel('');
+  };
   const canAdd = projects.length > 0 && validItems && orderRows.length === rows.length;
   const infoErrors = {number:numberMessage(info.number), date:orderMinuteError(info.date), invoiceNote:invoiceNoteMessage(info.invoiceNote)};
   const canCreate = validItems && !Object.values(infoErrors).some(Boolean);
@@ -273,9 +307,13 @@ function QuickOrder({recordId, order=null, origin, inlineAdd=false}) {
     if (e.target.closest('button') && !e.target.closest('.qo-preview-keys, .qo-clear-amount')) setPreviewKeys(false);
   }}>
     <Nav title={order ? '修改订单' : '手动录单开票'} back={back}/>
+    {popupAdd && <div className="qo-pinned-add"><Button disabled={!projects.length} onClick={()=>setPanel('compose')}>＋ 添加商品</Button></div>}
     <main className="qo-entry-sections">
       <section className={'qo-project-section' + (rows.length ? '' : ' qo-first')} aria-label="开票商品">
-      {!rows.length ? (projects.length ? <button type="button" className="qo-select-first" aria-haspopup="dialog"
+      {popupAdd ? <>
+        {records.length>0 && lineList()}
+        {!projects.length && <p className="quiet">本门店暂无可用开票商品</p>}
+      </> : !rows.length ? (projects.length ? <button type="button" className="qo-select-first" aria-haspopup="dialog"
         onClick={addProduct}>选择开票商品<span aria-hidden="true">›</span></button>
         : <p className="quiet">本门店暂无可用开票商品</p>) : <>
         {selected ? <section className="qo-current-item" aria-label="当前开票商品">
@@ -321,8 +359,8 @@ function QuickOrder({recordId, order=null, origin, inlineAdd=false}) {
         {infoErrors.invoiceNote && <p role="alert">{infoErrors.invoiceNote}</p>}
       </section>
     </main>
-    {rows.length > 0 && <div className="qo-dock">
-        {previewKeys && !panel && <div className="qo-preview-keys" role="group" aria-label="金额键盘"
+    {(popupAdd || rows.length > 0) && <div className="qo-dock">
+        {!popupAdd && previewKeys && !panel && <div className="qo-preview-keys" role="group" aria-label="金额键盘"
           onBlur={e => {if (!e.currentTarget.contains(e.relatedTarget) && e.relatedTarget !== amountField.current) setPreviewKeys(false);}}>
           {['1','2','3','4','5','6','7','8','9','.','0','退格'].map(key =>
             <button key={key} type="button"
@@ -330,11 +368,14 @@ function QuickOrder({recordId, order=null, origin, inlineAdd=false}) {
               {key === '退格' ? '⌫' : key}
             </button>)}
         </div>}
-        <div className={inlineAdd ? "qo-actions qo-submit-only" : "qo-actions"}>
-        {!inlineAdd && addButton}
+        <div className={inlineAdd || popupAdd ? "qo-actions qo-submit-only" : "qo-actions"}>
+        {!inlineAdd && !popupAdd && addButton}
         <button className="qo-submit" disabled={!canCreate} onClick={saveOrder}><span>{order ? '保存修改' : '创建订单'}</span><span className="qo-submit-total">¥{C.money(total)}</span></button>
         </div>
       </div>}
+    <HotPopup visible={popupAdd && panel==='compose'} onClose={()=>setPanel('')}>
+      {popupAdd && panel==='compose' && <ProductEntrySheet projects={projects} initial={selected} onSave={saveComposedLine} onCancel={()=>setPanel('')}/>}
+    </HotPopup>
     <HotPopup visible={panel === 'add' || panel === 'replace'} onClose={() => setPanel('')}>
       <div className="qo-sheet"><div className="qo-sheet-head"><h2>{!rows.length ? '选择开票商品' : panel === 'replace' ? '更换开票商品' : '添加开票商品'}</h2><button onClick={() => setPanel('')}>取消</button></div>
         {options}

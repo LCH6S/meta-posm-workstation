@@ -231,6 +231,8 @@
 
 .qo-pinned-add { flex:none; padding:10px 20px; background:white; border-bottom:1px solid var(--line); }
 .qo-pinned-add .meta-button,.qo-compose .meta-button { width:100%; min-height:46px; }
-.qo-compose { padding:8px 20px calc(18px + var(--safe)); }
+.qo-compose { display:flex; flex-direction:column; min-height:66.667dvh; box-sizing:border-box; padding:8px 20px calc(18px + var(--safe)); }
+.p3-app .qo-compose { min-height:66.667cqh; }
+.qo-compose > .qo-current-item { margin-bottom:auto; }
 .qo-compose .qo-sheet-head h2 { font-size:19px; }
 .qo-compose > .meta-button { margin-top:12px; }

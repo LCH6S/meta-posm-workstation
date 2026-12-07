@@ -418,6 +418,7 @@ function RecordedItemEditor({
   row,
   projects,
   onCancel,
+  onDelete,
   onSave
 }) {
   const [draft, setDraft] = useState(() => ({
@@ -473,6 +474,10 @@ function RecordedItemEditor({
   }, amountError)), React.createElement("div", {
     className: "qo-edit-actions"
   }, React.createElement(Button, {
+    color: "outline",
+    className: "qo-delete-record",
+    onClick: onDelete
+  }, "\u5220\u9664"), React.createElement(Button, {
     disabled: !!(quantityError || amountError),
     onClick: () => onSave(draft)
   }, "\u4FDD\u5B58\u4FEE\u6539")));
@@ -809,9 +814,10 @@ function QuickOrder({
     }));
   });
   const [rows, setRows] = useState(initialRows);
+  const deletedRecordId = React.useRef(null);
   const editingRecord = rows.find(row => row.recorded && String(row.lineId) === recordId);
   useEffect(() => {
-    if (recordId !== undefined && !editingRecord) location.replace('#' + formPath + (origin === 'query' ? '?from=query' : ''));
+    if (recordId === undefined) deletedRecordId.current = null;else if (!editingRecord && deletedRecordId.current !== recordId) location.replace('#' + formPath + (origin === 'query' ? '?from=query' : ''));
   }, [recordId, editingRecord, formPath, origin]);
   const active = rows.findIndex(row => !row.recorded);
   const [panel, setPanel] = useState('');
@@ -905,6 +911,10 @@ function QuickOrder({
       cancelText: '保留'
     });
     if (!confirmed) return;
+    if (recordId === String(row.lineId)) {
+      deletedRecordId.current = recordId;
+      history.back();
+    }
     setRows(previous => previous.filter(r => r.lineId !== row.lineId));
   };
   const changeAmount = (raw, index = active) => {
@@ -1083,6 +1093,7 @@ function QuickOrder({
     key: editingRecord.lineId,
     row: editingRecord,
     projects: projects,
+    onDelete: () => deleteRecordedLine(editingRecord),
     onCancel: () => history.back(),
     onSave: draft => {
       setRows(previous => previous.map(row => row.lineId === draft.lineId ? draft : row));

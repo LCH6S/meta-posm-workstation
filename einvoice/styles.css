@@ -47,7 +47,8 @@
 .qo-edit-fields p[role=alert] { margin:-14px 0 14px; color:var(--error); font-size:13px; }
 .qo-recorded-line { border-bottom:1px solid var(--line); }
 .qo-line-delete { display:block; margin-left:auto; min-width:44px; min-height:44px; padding:0; text-align:right; font-size:14px; color:var(--error); }
-.qo-edit-actions { display:grid; grid-template-columns:1fr; gap:8px; padding:10px 16px calc(10px + var(--safe)); border-top:1px solid var(--line); background:white; }
+.qo-delete-record.meta-button { color:var(--error); }
+.qo-edit-actions { display:grid; grid-template-columns:1fr 2fr; gap:8px; padding:10px 16px calc(10px + var(--safe)); border-top:1px solid var(--line); background:white; }
 
 .qo-sheet-head, .qo-option { display:flex; align-items:center; justify-content:space-between; gap:12px; }
 .qo-current-item { padding:14px 0 10px; }

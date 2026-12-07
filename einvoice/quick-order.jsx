@@ -47,7 +47,7 @@ function normalizeAmountInput(raw) {
   return ascii.replace(',', '.').replace(/^\./, '0.').replace(/^0+(?=\d)/, '');
 }
 
-function RecordedItemEditor({row, projects, onCancel, onSave}) {
+function RecordedItemEditor({row, projects, onCancel, onDelete, onSave}) {
   const [draft, setDraft] = useState(() => ({...row}));
   const update = (field, value) => setDraft(previous => ({...previous, [field]:value}));
   const amountError = draft.amount.length > 12 ? '金额最多12个字符' : amountMessage(draft.amount);
@@ -69,6 +69,7 @@ function RecordedItemEditor({row, projects, onCancel, onSave}) {
       {amountError && <p role="alert">{amountError}</p>}
     </main>
     <div className="qo-edit-actions">
+      <Button color="outline" className="qo-delete-record" onClick={onDelete}>删除</Button>
       <Button disabled={!!(quantityError || amountError)} onClick={() => onSave(draft)}>保存修改</Button>
     </div>
   </div>;
@@ -239,9 +240,11 @@ function QuickOrder({recordId, order=null, origin, addMode='bottom'}) {
     }));
   });
   const [rows, setRows] = useState(initialRows);
+  const deletedRecordId = React.useRef(null);
   const editingRecord = rows.find(row => row.recorded && String(row.lineId) === recordId);
   useEffect(() => {
-    if (recordId !== undefined && !editingRecord) location.replace('#'+formPath+(origin === 'query' ? '?from=query' : ''));
+    if (recordId === undefined) deletedRecordId.current=null;
+    else if (!editingRecord && deletedRecordId.current !== recordId) location.replace('#'+formPath+(origin === 'query' ? '?from=query' : ''));
   }, [recordId, editingRecord, formPath, origin]);
   const active = rows.findIndex(row => !row.recorded);
   const [panel, setPanel] = useState('');
@@ -313,6 +316,10 @@ function QuickOrder({recordId, order=null, origin, addMode='bottom'}) {
       okText:'删除', cancelText:'保留'
     });
     if (!confirmed) return;
+    if (recordId === String(row.lineId)) {
+      deletedRecordId.current=recordId;
+      history.back();
+    }
     setRows(previous => previous.filter(r => r.lineId !== row.lineId));
   };
   const changeAmount = (raw, index = active) => {
@@ -411,7 +418,7 @@ function QuickOrder({recordId, order=null, origin, addMode='bottom'}) {
 
     </div>
     {editingRecord && <RecordedItemEditor key={editingRecord.lineId} row={editingRecord} projects={projects}
-      onCancel={() => history.back()} onSave={draft => {
+      onDelete={()=>deleteRecordedLine(editingRecord)} onCancel={() => history.back()} onSave={draft => {
         setRows(previous => previous.map(row => row.lineId === draft.lineId ? draft : row));
         history.back();
       }}/>}

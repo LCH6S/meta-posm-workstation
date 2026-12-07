@@ -551,62 +551,221 @@ function CurrentQuantity({
     role: "alert"
   }, error));
 }
+function CurrentItemInput({
+  selected,
+  selectedProject,
+  inputId,
+  onReplace,
+  onQuantity,
+  amountField,
+  changeAmount,
+  setPreviewKeys
+}) {
+  return React.createElement("section", {
+    className: "qo-current-item",
+    "aria-label": "\u5F53\u524D\u5F00\u7968\u5546\u54C1"
+  }, React.createElement("div", {
+    className: "qo-item-head"
+  }, onReplace ? React.createElement("button", {
+    className: "qo-project",
+    "aria-label": '更换开票商品：' + selectedProject.name,
+    onClick: onReplace
+  }, selectedProject.name, React.createElement("span", null, "\u2304")) : React.createElement("strong", {
+    className: "qo-project"
+  }, selectedProject.name), React.createElement(CurrentQuantity, {
+    key: selected.lineId,
+    value: selected.quantity,
+    unit: selectedProject.unit,
+    onChange: quantity => onQuantity(quantity)
+  })), React.createElement("div", {
+    className: "qo-money"
+  }, React.createElement("label", {
+    htmlFor: inputId
+  }, "\u5546\u54C1\u603B\u4EF7"), React.createElement("span", {
+    className: 'qo-amount-entry' + (selected.amount.length > 8 ? ' long' : '')
+  }, React.createElement("small", {
+    "aria-hidden": "true"
+  }, "\xA5"), React.createElement("input", {
+    ref: amountField,
+    id: inputId,
+    "aria-label": "\u5546\u54C1\u603B\u4EF7",
+    type: "text",
+    inputMode: "decimal",
+    enterKeyHint: "done",
+    autoComplete: "off",
+    autoFocus: true,
+    placeholder: "0.00",
+    value: selected.amount,
+    onPointerUp: e => {
+      if (e.pointerType === 'mouse' && e.currentTarget.closest('.p3-app')) setPreviewKeys(true);
+    },
+    onChange: e => changeAmount(e.target.value),
+    onBlur: e => {
+      if (!e.relatedTarget?.closest?.('.quick-order button')) setPreviewKeys(false);
+      if (selected.amount.endsWith('.')) changeAmount(selected.amount.slice(0, -1));
+    },
+    onKeyDown: e => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        e.currentTarget.blur();
+      }
+    }
+  }), selected.amount !== '' && React.createElement("button", {
+    type: "button",
+    className: "qo-clear-amount",
+    "aria-label": "\u6E05\u7A7A\u5F53\u524D\u5546\u54C1\u91D1\u989D",
+    onMouseDown: e => e.preventDefault(),
+    onClick: () => {
+      changeAmount('');
+      amountField.current?.focus({
+        preventScroll: true
+      });
+    }
+  }, React.createElement("svg", {
+    width: "20",
+    height: "20",
+    viewBox: "0 0 20 20",
+    "aria-hidden": "true"
+  }, React.createElement("circle", {
+    cx: "10",
+    cy: "10",
+    r: "8",
+    fill: "currentColor"
+  }), React.createElement("path", {
+    d: "m7 7 6 6m0-6-6 6",
+    stroke: "white",
+    strokeWidth: "1.5",
+    strokeLinecap: "round"
+  }))))));
+}
+function AmountKeys({
+  amountField,
+  changeAmount,
+  setPreviewKeys
+}) {
+  const pressPreviewKey = key => {
+    const input = amountField.current;
+    if (!input) return;
+    let start = input.selectionStart,
+      end = input.selectionEnd;
+    const insert = key === '退格' ? '' : key;
+    if (!insert && start === end) start = Math.max(0, start - 1);
+    const next = input.value.slice(0, start) + insert + input.value.slice(end);
+    let value;
+    ReactDOM.flushSync(() => {
+      value = changeAmount(next);
+    });
+    input.focus({
+      preventScroll: true
+    });
+    if (value !== null) {
+      const caret = Math.max(0, start + insert.length + value.length - next.length);
+      input.setSelectionRange(caret, caret);
+    }
+  };
+  return React.createElement("div", {
+    className: "qo-preview-keys",
+    role: "group",
+    "aria-label": "\u91D1\u989D\u952E\u76D8",
+    onBlur: e => {
+      if (!e.currentTarget.contains(e.relatedTarget) && e.relatedTarget !== amountField.current) setPreviewKeys(false);
+    }
+  }, ['1', '2', '3', '4', '5', '6', '7', '8', '9', '.', '0', '退格'].map(key => React.createElement("button", {
+    key: key,
+    type: "button",
+    "aria-label": key,
+    onMouseDown: e => e.preventDefault(),
+    onClick: () => pressPreviewKey(key)
+  }, key === '退格' ? '⌫' : key)));
+}
+function ProductOptions({
+  projects,
+  onSelect
+}) {
+  return projects.map(p => React.createElement("button", {
+    className: "qo-option",
+    key: p.id,
+    onClick: () => onSelect(p)
+  }, React.createElement("span", null, p.name), React.createElement("small", null, p.unit), React.createElement("span", {
+    "aria-hidden": "true"
+  }, "\u203A")));
+}
+function acceptedAmount(raw) {
+  const value = normalizeAmountInput(raw);
+  return value === '' || value.length <= 12 && /^\d+(\.\d{0,2})?$/.test(value) ? value : null;
+}
 function ProductEntrySheet({
   projects,
   initial,
   onCancel,
   onSave
 }) {
-  const [productId, setProductId] = useState(initial?.product || (projects.length === 1 ? projects[0].id : ''));
-  const [quantity, setQuantity] = useState(initial?.quantity ?? '1');
-  const [amount, setAmount] = useState(initial?.amount ?? '');
-  const item = projects.find(p => p.id === productId);
-  const qtyError = quantityMessage(quantity);
-  const priceError = amount.length > 12 ? '金额最多12个字符' : amountMessage(amount);
+  const [draft, setDraft] = useState(() => ({
+    product: initial?.product || (projects.length === 1 ? projects[0].id : ''),
+    quantity: initial?.quantity ?? '1',
+    amount: initial?.amount ?? ''
+  }));
+  const [choosing, setChoosing] = useState(!draft.product);
+  const [previewKeys, setPreviewKeys] = useState(false);
+  const amountField = React.useRef(null);
+  const item = projects.find(p => p.id === draft.product);
+  const changeAmount = raw => {
+    const amount = acceptedAmount(raw);
+    if (amount !== null) setDraft(prev => ({
+      ...prev,
+      amount
+    }));
+    return amount;
+  };
+  const selectProduct = p => {
+    ReactDOM.flushSync(() => {
+      setDraft(prev => ({
+        ...prev,
+        product: p.id
+      }));
+      setChoosing(false);
+    });
+    amountField.current?.focus();
+    amountField.current?.select();
+  };
+  if (choosing || !item) return React.createElement("div", {
+    className: "qo-sheet"
+  }, React.createElement("div", {
+    className: "qo-sheet-head"
+  }, React.createElement("h2", null, "\u9009\u62E9\u5F00\u7968\u5546\u54C1"), React.createElement("button", {
+    onClick: onCancel
+  }, "\u53D6\u6D88")), React.createElement(ProductOptions, {
+    projects: projects,
+    onSelect: selectProduct
+  }));
   return React.createElement("div", {
-    className: "qo-sheet qo-compose"
+    className: "qo-compose",
+    onClickCapture: e => {
+      if (e.target.closest('button') && !e.target.closest('.qo-preview-keys, .qo-clear-amount')) setPreviewKeys(false);
+    }
   }, React.createElement("div", {
     className: "qo-sheet-head"
   }, React.createElement("h2", null, "\u6DFB\u52A0\u5F00\u7968\u5546\u54C1"), React.createElement("button", {
     onClick: onCancel
-  }, "\u53D6\u6D88")), React.createElement("label", {
-    htmlFor: "compose-product"
-  }, "\u5F00\u7968\u5546\u54C1"), React.createElement("select", {
-    id: "compose-product",
-    value: productId,
-    onChange: e => setProductId(e.target.value)
-  }, React.createElement("option", {
-    value: "",
-    disabled: true
-  }, "\u8BF7\u9009\u62E9\u5F00\u7968\u5546\u54C1"), projects.map(p => React.createElement("option", {
-    key: p.id,
-    value: p.id
-  }, p.name))), React.createElement("label", {
-    htmlFor: "compose-quantity"
-  }, "\u6570\u91CF", item && '（' + item.unit + '）'), React.createElement("input", {
-    id: "compose-quantity",
-    inputMode: "decimal",
-    value: quantity,
-    onChange: e => setQuantity(e.target.value)
-  }), qtyError && React.createElement("p", {
-    role: "alert"
-  }, qtyError), React.createElement("label", {
-    htmlFor: "compose-amount"
-  }, "\u5546\u54C1\u603B\u4EF7\uFF08\u5143\uFF09"), React.createElement("input", {
-    id: "compose-amount",
-    inputMode: "decimal",
-    placeholder: "0.00",
-    value: amount,
-    onChange: e => setAmount(normalizeAmountInput(e.target.value))
-  }), amount && priceError && React.createElement("p", {
-    role: "alert"
-  }, priceError), React.createElement(Button, {
-    disabled: !item || !!qtyError || !!priceError,
-    onClick: () => onSave({
-      product: productId,
-      quantity,
-      amount
-    })
+  }, "\u53D6\u6D88")), React.createElement(CurrentItemInput, {
+    selected: draft,
+    selectedProject: item,
+    inputId: "compose-amount",
+    amountField: amountField,
+    onReplace: projects.length > 1 ? () => setChoosing(true) : null,
+    onQuantity: quantity => setDraft(prev => ({
+      ...prev,
+      quantity
+    })),
+    changeAmount: changeAmount,
+    setPreviewKeys: setPreviewKeys
+  }), previewKeys && React.createElement(AmountKeys, {
+    amountField: amountField,
+    changeAmount: changeAmount,
+    setPreviewKeys: setPreviewKeys
+  }), React.createElement(Button, {
+    disabled: !!quantityMessage(draft.quantity) || !!amountMessage(draft.amount),
+    onClick: () => onSave(draft)
   }, "\u4FDD\u5B58\u5546\u54C1"));
 }
 function QuickOrder({
@@ -745,34 +904,11 @@ function QuickOrder({
     setRows(previous => previous.filter(r => r.lineId !== row.lineId));
   };
   const changeAmount = (raw, index = active) => {
-    const value = normalizeAmountInput(raw);
-    if (value === '' || value.length <= 12 && /^\d+(\.\d{0,2})?$/.test(value)) {
-      changeRow({
-        amount: value
-      }, index);
-      return value;
-    }
-    return null;
-  };
-  const pressPreviewKey = key => {
-    const input = amountField.current;
-    if (!input) return;
-    let start = input.selectionStart,
-      end = input.selectionEnd;
-    const insert = key === '退格' ? '' : key;
-    if (!insert && start === end) start = Math.max(0, start - 1);
-    const next = input.value.slice(0, start) + insert + input.value.slice(end);
-    let value;
-    ReactDOM.flushSync(() => {
-      value = changeAmount(next);
-    });
-    input.focus({
-      preventScroll: true
-    });
-    if (value !== null) {
-      const caret = Math.max(0, start + insert.length + value.length - next.length);
-      input.setSelectionRange(caret, caret);
-    }
+    const value = acceptedAmount(raw);
+    if (value !== null) changeRow({
+      amount: value
+    }, index);
+    return value;
   };
   const saveOrder = async () => {
     if (!canCreate || saving.current) return;
@@ -814,13 +950,6 @@ function QuickOrder({
       cancelText: '继续填写'
     }))) go(detailPath || '/invoicing');
   };
-  const options = projects.map(p => React.createElement("button", {
-    className: "qo-option",
-    key: p.id,
-    onClick: () => choose(p)
-  }, React.createElement("span", null, p.name), React.createElement("small", null, p.unit), React.createElement("span", {
-    "aria-hidden": "true"
-  }, "\u203A")));
   const addButton = React.createElement("button", {
     className: "qo-add",
     disabled: !canAdd,
@@ -872,86 +1001,18 @@ function QuickOrder({
     "aria-hidden": "true"
   }, "\u203A")) : React.createElement("p", {
     className: "quiet"
-  }, "\u672C\u95E8\u5E97\u6682\u65E0\u53EF\u7528\u5F00\u7968\u5546\u54C1") : React.createElement(React.Fragment, null, selected ? React.createElement("section", {
-    className: "qo-current-item",
-    "aria-label": "\u5F53\u524D\u5F00\u7968\u5546\u54C1"
-  }, React.createElement("div", {
-    className: "qo-item-head"
-  }, projects.length > 1 ? React.createElement("button", {
-    className: "qo-project",
-    "aria-label": '更换开票商品：' + selectedProject.name,
-    onClick: () => setPanel('replace')
-  }, selectedProject.name, React.createElement("span", null, "\u2304")) : React.createElement("strong", {
-    className: "qo-project"
-  }, selectedProject.name), React.createElement(CurrentQuantity, {
-    key: selected.lineId,
-    value: selected.quantity,
-    unit: selectedProject.unit,
-    onChange: quantity => changeRow({
+  }, "\u672C\u95E8\u5E97\u6682\u65E0\u53EF\u7528\u5F00\u7968\u5546\u54C1") : React.createElement(React.Fragment, null, selected && React.createElement(CurrentItemInput, {
+    selected: selected,
+    selectedProject: selectedProject,
+    inputId: "qo-amount",
+    onReplace: projects.length > 1 ? () => setPanel('replace') : null,
+    onQuantity: quantity => changeRow({
       quantity
-    })
-  })), React.createElement("div", {
-    className: "qo-money"
-  }, React.createElement("label", {
-    htmlFor: "qo-amount"
-  }, "\u5546\u54C1\u603B\u4EF7"), React.createElement("span", {
-    className: 'qo-amount-entry' + (selected.amount.length > 8 ? ' long' : '')
-  }, React.createElement("small", {
-    "aria-hidden": "true"
-  }, "\xA5"), React.createElement("input", {
-    ref: amountField,
-    id: "qo-amount",
-    "aria-label": "\u5546\u54C1\u603B\u4EF7",
-    type: "text",
-    inputMode: "decimal",
-    enterKeyHint: "done",
-    autoComplete: "off",
-    autoFocus: true,
-    placeholder: "0.00",
-    value: selected.amount,
-    onPointerUp: e => {
-      if (e.pointerType === 'mouse' && e.currentTarget.closest('.p3-app')) setPreviewKeys(true);
-    },
-    onChange: e => changeAmount(e.target.value),
-    onBlur: e => {
-      if (!e.relatedTarget?.closest?.('.quick-order button')) setPreviewKeys(false);
-      if (selected.amount.endsWith('.')) changeRow({
-        amount: selected.amount.slice(0, -1)
-      });
-    },
-    onKeyDown: e => {
-      if (e.key === 'Enter') {
-        e.preventDefault();
-        e.currentTarget.blur();
-      }
-    }
-  }), selected.amount !== '' && React.createElement("button", {
-    type: "button",
-    className: "qo-clear-amount",
-    "aria-label": "\u6E05\u7A7A\u5F53\u524D\u5546\u54C1\u91D1\u989D",
-    onMouseDown: e => e.preventDefault(),
-    onClick: () => {
-      changeAmount('');
-      amountField.current?.focus({
-        preventScroll: true
-      });
-    }
-  }, React.createElement("svg", {
-    width: "20",
-    height: "20",
-    viewBox: "0 0 20 20",
-    "aria-hidden": "true"
-  }, React.createElement("circle", {
-    cx: "10",
-    cy: "10",
-    r: "8",
-    fill: "currentColor"
-  }), React.createElement("path", {
-    d: "m7 7 6 6m0-6-6 6",
-    stroke: "white",
-    strokeWidth: "1.5",
-    strokeLinecap: "round"
-  })))))) : null, inlineAdd && addButton, records.length > 0 && lineList())), React.createElement(InlineOrderInfo, {
+    }),
+    amountField: amountField,
+    changeAmount: changeAmount,
+    setPreviewKeys: setPreviewKeys
+  }), inlineAdd && addButton, records.length > 0 && lineList())), React.createElement(InlineOrderInfo, {
     initialTime: initialTime,
     info: info,
     setInfo: setInfo,
@@ -974,20 +1035,11 @@ function QuickOrder({
     role: "alert"
   }, infoErrors.invoiceNote))), (popupAdd || rows.length > 0) && React.createElement("div", {
     className: "qo-dock"
-  }, !popupAdd && previewKeys && !panel && React.createElement("div", {
-    className: "qo-preview-keys",
-    role: "group",
-    "aria-label": "\u91D1\u989D\u952E\u76D8",
-    onBlur: e => {
-      if (!e.currentTarget.contains(e.relatedTarget) && e.relatedTarget !== amountField.current) setPreviewKeys(false);
-    }
-  }, ['1', '2', '3', '4', '5', '6', '7', '8', '9', '.', '0', '退格'].map(key => React.createElement("button", {
-    key: key,
-    type: "button",
-    "aria-label": key,
-    onMouseDown: e => e.preventDefault(),
-    onClick: () => pressPreviewKey(key)
-  }, key === '退格' ? '⌫' : key))), React.createElement("div", {
+  }, !popupAdd && previewKeys && !panel && React.createElement(AmountKeys, {
+    amountField: amountField,
+    changeAmount: changeAmount,
+    setPreviewKeys: setPreviewKeys
+  }), React.createElement("div", {
     className: inlineAdd || popupAdd ? "qo-actions qo-submit-only" : "qo-actions"
   }, !inlineAdd && !popupAdd && addButton, React.createElement("button", {
     className: "qo-submit",
@@ -1012,7 +1064,10 @@ function QuickOrder({
     className: "qo-sheet-head"
   }, React.createElement("h2", null, !rows.length ? '选择开票商品' : panel === 'replace' ? '更换开票商品' : '添加开票商品'), React.createElement("button", {
     onClick: () => setPanel('')
-  }, "\u53D6\u6D88")), options))), editingRecord && React.createElement(RecordedItemEditor, {
+  }, "\u53D6\u6D88")), React.createElement(ProductOptions, {
+    projects: projects,
+    onSelect: choose
+  })))), editingRecord && React.createElement(RecordedItemEditor, {
     key: editingRecord.lineId,
     row: editingRecord,
     projects: projects,

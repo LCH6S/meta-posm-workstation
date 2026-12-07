@@ -232,6 +232,9 @@
 
 .qo-pinned-add { flex:none; padding:10px 20px; background:white; border-bottom:1px solid var(--line); }
 .qo-pinned-add .meta-button,.qo-compose .meta-button { width:100%; min-height:46px; }
+.qo-compose { padding:8px 20px calc(18px + var(--safe)); }
+.qo-compose .qo-sheet-head h2 { font-size:19px; }
+.qo-compose > .meta-button { margin-top:12px; }
 </style></head><body><div id="root"></div>
 <script src="assets/vendor/react.js"></script>
 <script src="assets/vendor/react-dom.js"></script>
@@ -440,27 +443,110 @@ function CurrentQuantity({value, unit, onChange}) {
   </div>;
 }
 
+function CurrentItemInput({selected, selectedProject, inputId, onReplace, onQuantity, amountField, changeAmount, setPreviewKeys}) {
+  return <section className="qo-current-item" aria-label="当前开票商品">
+          <div className="qo-item-head">
+            {onReplace ? <button className="qo-project" aria-label={'更换开票商品：'+selectedProject.name} onClick={onReplace}>{selectedProject.name}<span>⌄</span></button> : <strong className="qo-project">{selectedProject.name}</strong>}
+            <CurrentQuantity key={selected.lineId} value={selected.quantity} unit={selectedProject.unit} onChange={quantity => onQuantity(quantity)}/>
+          </div>
+          <div className="qo-money">
+            <label htmlFor={inputId}>商品总价</label>
+            <span className={'qo-amount-entry' + (selected.amount.length > 8 ? ' long' : '')}>
+              <small aria-hidden="true">¥</small>
+              <input ref={amountField} id={inputId} aria-label="商品总价" type="text" inputMode="decimal"
+                enterKeyHint="done" autoComplete="off" autoFocus placeholder="0.00" value={selected.amount}
+                onPointerUp={e => {if (e.pointerType === 'mouse' && e.currentTarget.closest('.p3-app')) setPreviewKeys(true);}}
+                onChange={e => changeAmount(e.target.value)}
+                onBlur={e => {
+                  if (!e.relatedTarget?.closest?.('.quick-order button')) setPreviewKeys(false);
+                  if (selected.amount.endsWith('.')) changeAmount(selected.amount.slice(0,-1));
+                }}
+                onKeyDown={e => {if (e.key === 'Enter') {e.preventDefault(); e.currentTarget.blur();}}}/>
+              {selected.amount !== '' && <button type="button" className="qo-clear-amount" aria-label="清空当前商品金额"
+                onMouseDown={e => e.preventDefault()} onClick={() => {
+                  changeAmount('');
+                  amountField.current?.focus({preventScroll:true});
+                }}>
+                <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true">
+                  <circle cx="10" cy="10" r="8" fill="currentColor"/>
+                  <path d="m7 7 6 6m0-6-6 6" stroke="white" strokeWidth="1.5" strokeLinecap="round"/>
+                </svg>
+              </button>}
+            </span>
+          </div>
+        </section>;
+}
+
+function AmountKeys({amountField, changeAmount, setPreviewKeys}) {
+  const pressPreviewKey = key => {
+    const input = amountField.current;
+    if (!input) return;
+    let start = input.selectionStart, end = input.selectionEnd;
+    const insert = key === '退格' ? '' : key;
+    if (!insert && start === end) start = Math.max(0,start - 1);
+    const next = input.value.slice(0,start) + insert + input.value.slice(end);
+    let value;
+    ReactDOM.flushSync(() => { value = changeAmount(next); });
+    input.focus({preventScroll:true});
+    if (value !== null) {
+      const caret = Math.max(0,start + insert.length + value.length - next.length);
+      input.setSelectionRange(caret,caret);
+    }
+  };
+  return <div className="qo-preview-keys" role="group" aria-label="金额键盘"
+          onBlur={e => {if (!e.currentTarget.contains(e.relatedTarget) && e.relatedTarget !== amountField.current) setPreviewKeys(false);}}>
+          {['1','2','3','4','5','6','7','8','9','.','0','退格'].map(key =>
+            <button key={key} type="button"
+              aria-label={key} onMouseDown={e => e.preventDefault()} onClick={() => pressPreviewKey(key)}>
+              {key === '退格' ? '⌫' : key}
+            </button>)}
+        </div>;
+}
+
+function ProductOptions({projects,onSelect}) {
+  return projects.map(p => <button className="qo-option" key={p.id} onClick={() => onSelect(p)}>
+    <span>{p.name}</span><small>{p.unit}</small><span aria-hidden="true">›</span></button>);
+}
+
+function acceptedAmount(raw) {
+  const value=normalizeAmountInput(raw);
+  return value === '' || (value.length<=12 && /^\d+(\.\d{0,2})?$/.test(value)) ? value : null;
+}
+
 function ProductEntrySheet({projects, initial, onCancel, onSave}) {
-  const [productId,setProductId]=useState(initial?.product || (projects.length===1 ? projects[0].id : ''));
-  const [quantity,setQuantity]=useState(initial?.quantity ?? '1');
-  const [amount,setAmount]=useState(initial?.amount ?? '');
-  const item=projects.find(p=>p.id===productId);
-  const qtyError=quantityMessage(quantity);
-  const priceError=amount.length>12 ? '金额最多12个字符' : amountMessage(amount);
-  return <div className="qo-sheet qo-compose">
+  const [draft,setDraft]=useState(()=>({
+    product:initial?.product || (projects.length===1 ? projects[0].id : ''),
+    quantity:initial?.quantity ?? '1', amount:initial?.amount ?? ''
+  }));
+  const [choosing,setChoosing]=useState(!draft.product);
+  const [previewKeys,setPreviewKeys]=useState(false);
+  const amountField=React.useRef(null);
+  const item=projects.find(p=>p.id===draft.product);
+  const changeAmount=raw=>{
+    const amount=acceptedAmount(raw);
+    if(amount!==null)setDraft(prev=>({...prev,amount}));
+    return amount;
+  };
+  const selectProduct=p=>{
+    ReactDOM.flushSync(()=>{
+      setDraft(prev=>({...prev,product:p.id}));
+      setChoosing(false);
+    });
+    amountField.current?.focus();amountField.current?.select();
+  };
+  if(choosing || !item)return <div className="qo-sheet">
+    <div className="qo-sheet-head"><h2>选择开票商品</h2><button onClick={onCancel}>取消</button></div>
+    <ProductOptions projects={projects} onSelect={selectProduct}/>
+  </div>;
+  return <div className="qo-compose" onClickCapture={e=>{
+    if(e.target.closest('button') && !e.target.closest('.qo-preview-keys, .qo-clear-amount'))setPreviewKeys(false);
+  }}>
     <div className="qo-sheet-head"><h2>添加开票商品</h2><button onClick={onCancel}>取消</button></div>
-    <label htmlFor="compose-product">开票商品</label>
-    <select id="compose-product" value={productId} onChange={e=>setProductId(e.target.value)}>
-      <option value="" disabled>请选择开票商品</option>
-      {projects.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}
-    </select>
-    <label htmlFor="compose-quantity">数量{item && '（'+item.unit+'）'}</label>
-    <input id="compose-quantity" inputMode="decimal" value={quantity} onChange={e=>setQuantity(e.target.value)}/>
-    {qtyError && <p role="alert">{qtyError}</p>}
-    <label htmlFor="compose-amount">商品总价（元）</label>
-    <input id="compose-amount" inputMode="decimal" placeholder="0.00" value={amount} onChange={e=>setAmount(normalizeAmountInput(e.target.value))}/>
-    {amount && priceError && <p role="alert">{priceError}</p>}
-    <Button disabled={!item || !!qtyError || !!priceError} onClick={()=>onSave({product:productId,quantity,amount})}>保存商品</Button>
+    <CurrentItemInput selected={draft} selectedProject={item} inputId="compose-amount" amountField={amountField}
+      onReplace={projects.length>1 ? ()=>setChoosing(true) : null}
+      onQuantity={quantity=>setDraft(prev=>({...prev,quantity}))} changeAmount={changeAmount} setPreviewKeys={setPreviewKeys}/>
+    {previewKeys && <AmountKeys amountField={amountField} changeAmount={changeAmount} setPreviewKeys={setPreviewKeys}/>}
+    <Button disabled={!!quantityMessage(draft.quantity) || !!amountMessage(draft.amount)} onClick={()=>onSave(draft)}>保存商品</Button>
   </div>;
 }
 
@@ -563,27 +649,9 @@ function QuickOrder({recordId, order=null, origin, addMode='bottom'}) {
     setRows(previous => previous.filter(r => r.lineId !== row.lineId));
   };
   const changeAmount = (raw, index = active) => {
-    const value = normalizeAmountInput(raw);
-    if (value === '' || (value.length <= 12 && /^\d+(\.\d{0,2})?$/.test(value))) {
-      changeRow({amount:value}, index);
-      return value;
-    }
-    return null;
-  };
-  const pressPreviewKey = key => {
-    const input = amountField.current;
-    if (!input) return;
-    let start = input.selectionStart, end = input.selectionEnd;
-    const insert = key === '退格' ? '' : key;
-    if (!insert && start === end) start = Math.max(0,start - 1);
-    const next = input.value.slice(0,start) + insert + input.value.slice(end);
-    let value;
-    ReactDOM.flushSync(() => { value = changeAmount(next); });
-    input.focus({preventScroll:true});
-    if (value !== null) {
-      const caret = Math.max(0,start + insert.length + value.length - next.length);
-      input.setSelectionRange(caret,caret);
-    }
+    const value=acceptedAmount(raw);
+    if(value!==null)changeRow({amount:value},index);
+    return value;
   };
   const saveOrder = async () => {
     if (!canCreate || saving.current) return;
@@ -615,8 +683,6 @@ function QuickOrder({recordId, order=null, origin, addMode='bottom'}) {
       content:'未保存的商品和订单信息将丢失。', okText:'放弃', cancelText:'继续填写'
     })) go(detailPath || '/invoicing');
   };
-  const options = projects.map(p => <button className="qo-option" key={p.id} onClick={() => choose(p)}>
-    <span>{p.name}</span><small>{p.unit}</small><span aria-hidden="true">›</span></button>);
   const addButton = <button className="qo-add" disabled={!canAdd} onClick={addProduct}>＋ 添加商品</button>;
   const records = rows.filter(row => row.recorded).reverse();
   const lineList = () => <div className="qo-lines" aria-label="已录商品">
@@ -642,37 +708,9 @@ function QuickOrder({recordId, order=null, origin, addMode='bottom'}) {
       </> : !rows.length ? (projects.length ? <button type="button" className="qo-select-first" aria-haspopup="dialog"
         onClick={addProduct}>选择开票商品<span aria-hidden="true">›</span></button>
         : <p className="quiet">本门店暂无可用开票商品</p>) : <>
-        {selected ? <section className="qo-current-item" aria-label="当前开票商品">
-          <div className="qo-item-head">
-            {projects.length > 1 ? <button className="qo-project" aria-label={'更换开票商品：'+selectedProject.name} onClick={() => setPanel('replace')}>{selectedProject.name}<span>⌄</span></button> : <strong className="qo-project">{selectedProject.name}</strong>}
-            <CurrentQuantity key={selected.lineId} value={selected.quantity} unit={selectedProject.unit} onChange={quantity => changeRow({quantity})}/>
-          </div>
-          <div className="qo-money">
-            <label htmlFor="qo-amount">商品总价</label>
-            <span className={'qo-amount-entry' + (selected.amount.length > 8 ? ' long' : '')}>
-              <small aria-hidden="true">¥</small>
-              <input ref={amountField} id="qo-amount" aria-label="商品总价" type="text" inputMode="decimal"
-                enterKeyHint="done" autoComplete="off" autoFocus placeholder="0.00" value={selected.amount}
-                onPointerUp={e => {if (e.pointerType === 'mouse' && e.currentTarget.closest('.p3-app')) setPreviewKeys(true);}}
-                onChange={e => changeAmount(e.target.value)}
-                onBlur={e => {
-                  if (!e.relatedTarget?.closest?.('.quick-order button')) setPreviewKeys(false);
-                  if (selected.amount.endsWith('.')) changeRow({amount:selected.amount.slice(0,-1)});
-                }}
-                onKeyDown={e => {if (e.key === 'Enter') {e.preventDefault(); e.currentTarget.blur();}}}/>
-              {selected.amount !== '' && <button type="button" className="qo-clear-amount" aria-label="清空当前商品金额"
-                onMouseDown={e => e.preventDefault()} onClick={() => {
-                  changeAmount('');
-                  amountField.current?.focus({preventScroll:true});
-                }}>
-                <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true">
-                  <circle cx="10" cy="10" r="8" fill="currentColor"/>
-                  <path d="m7 7 6 6m0-6-6 6" stroke="white" strokeWidth="1.5" strokeLinecap="round"/>
-                </svg>
-              </button>}
-            </span>
-          </div>
-        </section> : null}
+        {selected && <CurrentItemInput selected={selected} selectedProject={selectedProject} inputId="qo-amount"
+          onReplace={projects.length>1 ? ()=>setPanel('replace') : null} onQuantity={quantity=>changeRow({quantity})}
+          amountField={amountField} changeAmount={changeAmount} setPreviewKeys={setPreviewKeys}/>}
         {inlineAdd && addButton}
         {records.length > 0 && lineList()}
       </>}
@@ -686,14 +724,7 @@ function QuickOrder({recordId, order=null, origin, addMode='bottom'}) {
       </section>
     </main>
     {(popupAdd || rows.length > 0) && <div className="qo-dock">
-        {!popupAdd && previewKeys && !panel && <div className="qo-preview-keys" role="group" aria-label="金额键盘"
-          onBlur={e => {if (!e.currentTarget.contains(e.relatedTarget) && e.relatedTarget !== amountField.current) setPreviewKeys(false);}}>
-          {['1','2','3','4','5','6','7','8','9','.','0','退格'].map(key =>
-            <button key={key} type="button"
-              aria-label={key} onMouseDown={e => e.preventDefault()} onClick={() => pressPreviewKey(key)}>
-              {key === '退格' ? '⌫' : key}
-            </button>)}
-        </div>}
+        {!popupAdd && previewKeys && !panel && <AmountKeys amountField={amountField} changeAmount={changeAmount} setPreviewKeys={setPreviewKeys}/>}
         <div className={inlineAdd || popupAdd ? "qo-actions qo-submit-only" : "qo-actions"}>
         {!inlineAdd && !popupAdd && addButton}
         <button className="qo-submit" disabled={!canCreate} onClick={saveOrder}><span>{order ? '保存修改' : '创建订单'}</span><span className="qo-submit-total">¥{C.money(total)}</span></button>
@@ -704,7 +735,7 @@ function QuickOrder({recordId, order=null, origin, addMode='bottom'}) {
     </HotPopup>
     <HotPopup visible={panel === 'add' || panel === 'replace'} onClose={() => setPanel('')}>
       <div className="qo-sheet"><div className="qo-sheet-head"><h2>{!rows.length ? '选择开票商品' : panel === 'replace' ? '更换开票商品' : '添加开票商品'}</h2><button onClick={() => setPanel('')}>取消</button></div>
-        {options}
+        <ProductOptions projects={projects} onSelect={choose}/>
       </div>
     </HotPopup>
 

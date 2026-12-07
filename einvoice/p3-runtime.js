@@ -418,7 +418,6 @@ function RecordedItemEditor({
   row,
   projects,
   onCancel,
-  onDelete,
   onSave
 }) {
   const [draft, setDraft] = useState(() => ({
@@ -474,10 +473,6 @@ function RecordedItemEditor({
   }, amountError)), React.createElement("div", {
     className: "qo-edit-actions"
   }, React.createElement(Button, {
-    color: "outline",
-    className: "qo-delete-record",
-    onClick: onDelete
-  }, "\u5220\u9664"), React.createElement(Button, {
     disabled: !!(quantityError || amountError),
     onClick: () => onSave(draft)
   }, "\u4FDD\u5B58\u4FEE\u6539")));
@@ -815,9 +810,8 @@ function QuickOrder({
   });
   const [rows, setRows] = useState(initialRows);
   const editingRecord = rows.find(row => row.recorded && String(row.lineId) === recordId);
-  const deletedRecordId = React.useRef(null);
   useEffect(() => {
-    if (recordId === undefined) deletedRecordId.current = null;else if (!editingRecord && deletedRecordId.current !== recordId) location.replace('#' + formPath + (origin === 'query' ? '?from=query' : ''));
+    if (recordId !== undefined && !editingRecord) location.replace('#' + formPath + (origin === 'query' ? '?from=query' : ''));
   }, [recordId, editingRecord, formPath, origin]);
   const active = rows.findIndex(row => !row.recorded);
   const [panel, setPanel] = useState('');
@@ -902,10 +896,8 @@ function QuickOrder({
   const addProduct = () => {
     if (projects.length === 1) choose(projects[0]);else setPanel('add');
   };
-  const deleteEditingRecord = async () => {
-    const row = editingRecord;
-    if (!row) return;
-    const item = product(row.product);
+  const deleteRecordedLine = async row => {
+    const item = product(row.product, row.snapshot);
     const confirmed = await dialog.confirm({
       title: '删除' + item.name + '？',
       content: row.quantity + ' ' + item.unit + ' · ¥' + C.money(Math.round(Number(row.amount) * 100)),
@@ -913,8 +905,6 @@ function QuickOrder({
       cancelText: '保留'
     });
     if (!confirmed) return;
-    deletedRecordId.current = recordId;
-    history.back();
     setRows(previous => previous.filter(r => r.lineId !== row.lineId));
   };
   const changeAmount = (raw, index = active) => {
@@ -977,11 +967,19 @@ function QuickOrder({
     className: "qo-lines-heading"
   }, React.createElement("span", null, "\u5546\u54C1"), React.createElement("span", null, "\u6570\u91CF"), React.createElement("span", null, "\u5C0F\u8BA1")), records.map(row => {
     const item = product(row.product, row.snapshot);
-    return React.createElement("button", {
-      key: row.lineId,
+    return React.createElement("div", {
+      className: "qo-recorded-line",
+      key: row.lineId
+    }, React.createElement("button", {
+      type: "button",
       className: "qo-line-edit",
       onClick: () => go(formPath + '/record/' + row.lineId)
-    }, React.createElement("b", null, item.name), React.createElement("small", null, row.quantity, " ", item.unit), React.createElement("strong", null, amountMessage(row.amount) ? '待填金额' : '¥' + C.money(Math.round(Number(row.amount) * 100))));
+    }, React.createElement("b", null, item.name), React.createElement("small", null, row.quantity, " ", item.unit), React.createElement("strong", null, amountMessage(row.amount) ? '待填金额' : '¥' + C.money(Math.round(Number(row.amount) * 100)))), React.createElement("button", {
+      type: "button",
+      className: "qo-line-delete",
+      "aria-label": '删除' + item.name + '，小计' + C.money(Math.round(Number(row.amount) * 100)) + '元',
+      onClick: () => deleteRecordedLine(row)
+    }, "\u5220\u9664"));
   }));
   return React.createElement("div", {
     ref: screen
@@ -1085,7 +1083,6 @@ function QuickOrder({
     key: editingRecord.lineId,
     row: editingRecord,
     projects: projects,
-    onDelete: deleteEditingRecord,
     onCancel: () => history.back(),
     onSave: draft => {
       setRows(previous => previous.map(row => row.lineId === draft.lineId ? draft : row));

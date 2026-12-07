@@ -47,7 +47,7 @@ function normalizeAmountInput(raw) {
   return ascii.replace(',', '.').replace(/^\./, '0.').replace(/^0+(?=\d)/, '');
 }
 
-function RecordedItemEditor({row, projects, onCancel, onDelete, onSave}) {
+function RecordedItemEditor({row, projects, onCancel, onSave}) {
   const [draft, setDraft] = useState(() => ({...row}));
   const update = (field, value) => setDraft(previous => ({...previous, [field]:value}));
   const amountError = draft.amount.length > 12 ? '金额最多12个字符' : amountMessage(draft.amount);
@@ -69,7 +69,6 @@ function RecordedItemEditor({row, projects, onCancel, onDelete, onSave}) {
       {amountError && <p role="alert">{amountError}</p>}
     </main>
     <div className="qo-edit-actions">
-      <Button color="outline" className="qo-delete-record" onClick={onDelete}>删除</Button>
       <Button disabled={!!(quantityError || amountError)} onClick={() => onSave(draft)}>保存修改</Button>
     </div>
   </div>;
@@ -241,10 +240,8 @@ function QuickOrder({recordId, order=null, origin, addMode='bottom'}) {
   });
   const [rows, setRows] = useState(initialRows);
   const editingRecord = rows.find(row => row.recorded && String(row.lineId) === recordId);
-  const deletedRecordId = React.useRef(null);
   useEffect(() => {
-    if (recordId === undefined) deletedRecordId.current = null;
-    else if (!editingRecord && deletedRecordId.current !== recordId) location.replace('#'+formPath+(origin === 'query' ? '?from=query' : ''));
+    if (recordId !== undefined && !editingRecord) location.replace('#'+formPath+(origin === 'query' ? '?from=query' : ''));
   }, [recordId, editingRecord, formPath, origin]);
   const active = rows.findIndex(row => !row.recorded);
   const [panel, setPanel] = useState('');
@@ -308,18 +305,14 @@ function QuickOrder({recordId, order=null, origin, addMode='bottom'}) {
     if (projects.length === 1) choose(projects[0]);
     else setPanel('add');
   };
-  const deleteEditingRecord = async () => {
-    const row = editingRecord;
-    if (!row) return;
-    const item = product(row.product);
+  const deleteRecordedLine = async row => {
+    const item = product(row.product,row.snapshot);
     const confirmed = await dialog.confirm({
       title:'删除' + item.name + '？',
       content:row.quantity + ' ' + item.unit + ' · ¥' + C.money(Math.round(Number(row.amount) * 100)),
       okText:'删除', cancelText:'保留'
     });
     if (!confirmed) return;
-    deletedRecordId.current = recordId;
-    history.back();
     setRows(previous => previous.filter(r => r.lineId !== row.lineId));
   };
   const changeAmount = (raw, index = active) => {
@@ -363,10 +356,13 @@ function QuickOrder({recordId, order=null, origin, addMode='bottom'}) {
     <div className="qo-lines-heading"><span>商品</span><span>数量</span><span>小计</span></div>
     {records.map(row => {
       const item = product(row.product,row.snapshot);
-      return <button key={row.lineId} className="qo-line-edit" onClick={() => go(formPath+'/record/'+row.lineId)}>
+      return <div className="qo-recorded-line" key={row.lineId}>
+        <button type="button" className="qo-line-edit" onClick={() => go(formPath+'/record/'+row.lineId)}>
           <b>{item.name}</b><small>{row.quantity} {item.unit}</small>
           <strong>{amountMessage(row.amount) ? '待填金额' : '¥' + C.money(Math.round(Number(row.amount)*100))}</strong>
-      </button>;
+        </button>
+        <button type="button" className="qo-line-delete" aria-label={'删除'+item.name+'，小计'+C.money(Math.round(Number(row.amount)*100))+'元'} onClick={()=>deleteRecordedLine(row)}>删除</button>
+      </div>;
     })}
   </div>;
   return <div ref={screen}><div className="quick-order" hidden={!!editingRecord} onClickCapture={e => {
@@ -415,7 +411,7 @@ function QuickOrder({recordId, order=null, origin, addMode='bottom'}) {
 
     </div>
     {editingRecord && <RecordedItemEditor key={editingRecord.lineId} row={editingRecord} projects={projects}
-      onDelete={deleteEditingRecord} onCancel={() => history.back()} onSave={draft => {
+      onCancel={() => history.back()} onSave={draft => {
         setRows(previous => previous.map(row => row.lineId === draft.lineId ? draft : row));
         history.back();
       }}/>}

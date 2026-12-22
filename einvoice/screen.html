@@ -246,7 +246,7 @@
 <script src="assets/vendor/qrcode.js"></script>
 <script src="assets/vendor/jsQR.js"></script>
 <script src="assets/vendor/jspdf.js"></script>
-<script src="assets/vendor/font-data.js"></script><script src="core.js?v=19272e576ed2"></script>
+<script src="assets/vendor/font-data.js"></script><script src="core.js?v=4ed8c453476b"></script>
 <script>
 function reportRoute() {
   if (window.parent !== window) window.parent.postMessage({type:'p3-route', hash:location.hash},location.origin==='null'?'*':location.origin);
@@ -1170,11 +1170,11 @@ function SaleReturns({o,returnNo,origin}) {
 }
 const recordStatusLabels = {
   '蓝票开票中':'开票中', '蓝票开票成功':'开票成功',
-  '红票开票中':'红冲中', '红票开票成功':'已红冲', '红票开票失败':'红冲失败'
+  '红票开票中':'红冲中', '红票开票成功':'已红冲'
 };
 function RequestException({request}) {
   const status = C.requestStatus(request);
-  if (!['蓝票开票中','红票开票中','红票开票失败'].includes(status)) return null;
+  if (!['蓝票开票中','红票开票中'].includes(status)) return null;
   const reason = typeof request.reason === 'string' && request.reason.trim();
   return reason ? <span className="request-exception">{reason}</span> : null;
 }
@@ -1185,7 +1185,7 @@ function ApplicationList({o}) {
     {requests.map(r => <button key={r.id} className="request-link" onClick={() => go('/application/'+o.id+'/'+r.id)}>
       <span className="request-copy">
         <span className="request-top"><b>¥ {C.money(r.cents)}</b>
-          <span className={r.redFailed ? 'danger-text' : ''}>{recordStatusLabels[C.requestStatus(r)]}</span>
+          <span>{recordStatusLabels[C.requestStatus(r)]}</span>
         </span>
         <span className="request-meta">发起时间：<time>{C.dateTime(r.submittedAt).replace('T',' ')}</time></span>
         <RequestException request={r}/>
@@ -1207,7 +1207,7 @@ function ApplicationDetail({o, request:r}) {
   };
   return <div className="screen"><Nav title="开票记录详情" back={() => go('/order/'+o.id)}/>
     <main className="content"><section className="section">
-      <div className="request-heading"><h2>基本信息</h2><span className={r.redFailed ? 'danger-text' : ''}>{recordStatusLabels[status]}</span></div>
+      <div className="request-heading"><h2>基本信息</h2><span>{recordStatusLabels[status]}</span></div>
       <RequestException request={r}/>
       <dl className="kv-wrap"><KV label="申请金额"><strong>{detailMoney(r.cents)}</strong></KV>
         <KV label="发起时间">{fmtTime(r.submittedAt)}</KV>
@@ -1226,12 +1226,12 @@ function ApplicationDetail({o, request:r}) {
   </div>;
 }
 function OrderDetail({ o, origin }) {
-  const unissued=!o.postSale?.full&&!o.cancelled&&!o.application&&!o.invoice;
-  const canResend=Boolean(C.resendableRequest(o));
   const status = C.invoiceStatus(o);
+  const unissued=status==='未开票' && !o.postSale?.full && C.total(o)>0;
+  const current=C.resendableRequest(o);
   const revoke = async () => {
-    const approved = await dialog.confirm({ title: o.invoice ? '确认整单退票？' : '撤销这笔订单？', content: o.invoice ? '确认后，本次申请已开具的发票将全额红冲。' : '撤销后，顾客将无法使用此订单二维码申请开票。', okText: o.invoice ? '确认退票' : '确认撤销', cancelText: o.invoice ? '暂不退票' : '暂不撤销' });
-    if (approved) { try { C.cancel(o.id); notify(o.invoice ? '已提交整单退票' : '订单已撤销'); } catch(e) { notify(e.message); } }
+    const approved = await dialog.confirm({ title: current ? '确认整单退票？' : '撤销这笔订单？', content: current ? '确认后，本次申请已开具的发票将全额红冲。' : '撤销后，顾客将无法使用此订单二维码申请开票。', okText: current ? '确认退票' : '确认撤销', cancelText: current ? '暂不退票' : '暂不撤销' });
+    if (approved) { try { if (current) C.reverseInvoice(o.id,current.blue.number); else C.cancel(o.id); notify(current ? '已提交整单退票' : '订单已撤销'); } catch(e) { notify(e.message); } }
   };
   return <div className="screen"><Nav title="订单开票详情" back={() => go(origin === 'query' || origin === 'refund' ? '/query' : '/orders')} right={C.canEditOrder(o)?<button className="nav-revoke" onClick={revoke}>撤销</button>:null}/>
     <main className="content order-detail-sections">
@@ -1241,7 +1241,6 @@ function OrderDetail({ o, origin }) {
         {o.postSale?.stage === 'neverIssued' && <p className="quiet">无可开票金额</p>}
         {unissued&&<><QRImage order={o}/><p className="quiet">请顾客扫码申请开票</p></>}
       </section>}
-      {o.cancelled && (o.invoice||o.application) && o.refund?.status !== 'success' && <div className="hint">{o.refund?.status === 'failed' ? '关联发票红冲失败，请联系品牌财务处理。' : o.refund ? '关联发票正在全额红冲，请稍后查看结果。' : o.application && !o.invoice ? '系统正在处理关联开票申请。如后续出票成功，将自动全额红冲。' : '订单开票二维码已失效。'}</div>}
       <section className="section"><div className="order-info-heading"><h2>订单信息</h2>
         <span className="order-source-tag">{sourceLabels[o.source] || '来源未知'}</span>
         <Status o={o}/></div>
@@ -1261,7 +1260,7 @@ function OrderDetail({ o, origin }) {
       <ApplicationList o={o}/>
     </main>
     {unissued&&<Footer>{C.canEditOrder(o)&&<Button color="outline" onClick={() => go('/edit/' + o.id)}>修改</Button>}<Button onClick={() => go('/receipt/' + o.id)}>打印二维码</Button></Footer>}
-    {canResend&&<Footer>{o.source === 'manual' && <Button color="outline" onClick={revoke}>整单退票</Button>}<Button onClick={()=>go('/resend/'+o.id)}>重发邮件</Button></Footer>}
+    {current&&<Footer>{o.source === 'manual' && <Button color="outline" onClick={revoke}>整单退票</Button>}<Button onClick={()=>go('/resend/'+o.id)}>重发邮件</Button></Footer>}
   </div>;
 }
 function ResendInvoice({o,request}) {
@@ -1316,7 +1315,7 @@ function App() {
   const [pathname,params='']=route.split('?');
   const [,section,id,rev,role]=pathname.split('/'),o=db.orders.find(x=>x.id===id&&C.inBrand(x));
   const origin=['query-order','refund-order'].includes(section)||new URLSearchParams(params).get('from')==='query'?'query':undefined;
-  useEffect(()=>{const review=document.body.classList.contains('p3-review') || document.referrer.includes('review.html');if(review&&['qr','order','query-order','refund-order'].includes(section)&&o)window.parent.postMessage({type:'invoice-active-order',id:o.id,rev:o.rev},location.origin==='null'?'*':location.origin);},[route,o?.rev]);
+  useEffect(()=>{const review=document.body.classList.contains('p3-review') || document.referrer.includes('review.html');if(review&&['qr','order','query-order','refund-order','application'].includes(section)&&o)window.parent.postMessage({type:'invoice-active-order',id:o.id,rev:o.rev},location.origin==='null'?'*':location.origin);},[route,o?.rev]);
   if(section==='new'&&!C.manualAvailable())return <div className="screen"><Nav title="手动录单开票" back={()=>go('/invoicing')}/><main className="content"><div className="empty"><p>本门店未开通手动录单开票</p></div></main></div>;
   if(section==='invoicing')return <InvoiceHome openNew={event => {
     if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
@@ -1351,7 +1350,7 @@ function App() {
   if(section==='qr')return <OrderDetail o={o} origin={origin}/>;
   if(section==='query-order'||section==='refund-order')return <OrderDetail o={o} origin="query"/>;
   if(section==='order')return <OrderDetail o={o} origin={origin}/>;
-  if(section==='receipt')return !o.postSale?.full&&!o.cancelled&&!o.application?<ReceiptPage o={o}/>:<OrderDetail o={o} origin={origin}/>;
+  if(section==='receipt')return C.invoiceStatus(o)==='未开票'&&!o.postSale?.full&&C.total(o)>0?<ReceiptPage o={o}/>:<OrderDetail o={o} origin={origin}/>;
   if(section==='invoice')return o.invoice&&(rev!=='red'||o.refund?.status==='success')?<InvoicePreview key={o.id+'/'+rev} o={o} red={rev==='red'}/>:<OrderDetail o={o} origin={origin}/>;
   return <Home/>;
 }

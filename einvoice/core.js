@@ -17,7 +17,7 @@
   const clock = new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Shanghai',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
   const dateTime = (d = new Date()) => date(d) + 'T' + clock.format(d);
   const orderMinute = o => o.date + 'T' + (o.time || '00:00');
-  const canEditOrder = o => o.source === 'manual' && !o.cancelled && !o.application && !o.invoice;
+  const canEditOrder = o => o.source === 'manual' && invoiceStatus(o) === '未开票' && !o.postSale?.full && !o.refund;
   const textLength = value => Array.from(String(value ?? '')).length;
   const limitText = (value,max) => Array.from(String(value ?? '')).slice(0,max).join('');
   const sumAmounts = lines => lines.reduce((sum, line) => sum + line.cents, 0);
@@ -84,9 +84,9 @@
     const blue = o.invoice && {...o.invoice, cents:snapshot.cents};
     const red = o.refund?.status === 'success' && blue ? {number:o.refund.number || 'H'+blue.number,
       issuedAt:o.refund.completedAt, cents:-snapshot.cents, original:blue.number} : null;
-    return [{...snapshot, id:'1', blue, red, reversing:o.refund?.status === 'processing',
-      redFailed:o.refund?.status === 'failed', reversalStartedAt:o.refund?.startedAt ?? o.cancelledAt,
-      reversalFailedAt:o.refund?.failedAt, reason:o.refund ? o.refund.reason : o.application.reason}];
+    return [{...snapshot, id:'1', blue, red, reversing:!!o.refund && !red,
+      reversalStartedAt:o.refund?.startedAt ?? o.cancelledAt,
+      reason:o.refund ? o.refund.reason : o.application.reason}];
   }
 
   const normalize = db => { for (const [id,store] of Object.entries(db.storeCatalog||{})) STORES[id]={...STORES[id],...store}; for (const o of db.orders) { o.source ??= 'manual'; if(!o.brandId&&brandOf(o))o.brandId=brandOf(o); if (!String(o.number??'').trim()) o.number=o.id; for (const i of o.items) if (i.quantity == null) i.quantity = 1; } return db; };
@@ -239,7 +239,7 @@
     const orders = [
       make('KP202611130006', 'XS202611130006', 128000, { createdAt: now - 50000 }),
       make('KP202611130005', 'XS202611130005', 89900, { items: [{ product: 'clothes', cents: 59900 }, { product: 'accessory', cents: 30000 }], application: { ...purchaser, submittedAt: now - 120000 }, invoice: { number: '26000000000000000005', issuedAt: now - 90000 } }),
-      make('KP202611130004', 'XS202611130004', 36000, { cancelled: true, cancelledAt: now - 200000, application: { ...purchaser, submittedAt: now - 300000 }, invoice: { number: '26000000000000000004', issuedAt: now - 280000 }, refund: { status: 'success', completedAt: now - 195000 } }),
+      make('KP202611130004', 'XS202611130004', 36000, { application: { ...purchaser, submittedAt: now - 300000 }, invoice: { number: '26000000000000000004', issuedAt: now - 280000 }, refund: { status: 'success', startedAt: now - 200000, completedAt: now - 195000 } }),
       make('KP202611130003', '', 25900, { cancelled: true, cancelledAt: now - 300000 }),
       make('KP202611130002', 'OTHER20261113', 56900, { store: 'sqb003', device: 'POS-003-01' }),
       make('KP202611130001', 'LOCALOTHERDEVICE', 15900, { device: 'POS-002-02' })
@@ -312,7 +312,7 @@
       if (!o || o.cancelled) throw new Error('订单已取消，无法申请开票');
       if (o.postSale?.full) throw new Error('订单已全额退货，无可开票金额');
       if (o.rev !== Number(rev)) throw new Error('二维码已更新，请向门店获取新二维码');
-      if (o.application) throw new Error('该订单已提交申请，请勿重复申请');
+      if (invoiceStatus(o) !== '未开票' || o.refund) throw new Error('该订单已提交申请，请勿重复申请');
       const submittedAt = Date.now();
       o.application = { ...purchaser, submittedAt, dueAt: submittedAt + 6500,
         snapshot:requestSnapshot(o, purchaser, o.items, submittedAt, 'customer') };
@@ -321,26 +321,34 @@
   }
   function cancel(id) {
     return commit(db => {
-      const o = db.orders.find(x => x.id === id&&inBrand(x));
-      if (!o) throw new Error('订单不存在');
-      if (o.cancelled) return o;
-      if (o.source !== 'manual') throw new Error(o.invoice ? '系统同步订单不可退票' : '系统同步订单不可撤销');
-      if (o.application && !o.invoice) throw new Error('正在开票，暂不能撤销，请先查询开票结果');
-      o.cancelled = true; o.cancelledAt = Date.now(); log(o, '订单已撤销，开票二维码失效');
-      if (o.invoice) { o.refund = { status: 'processing', startedAt:o.cancelledAt, dueAt:o.cancelledAt + 4500 }; log(o, '关联发票全额红冲中'); }
+      const o = db.orders.find(x => x.id === id && inBrand(x));
+      if (!o || !canEditOrder(o)) throw new Error('仅未申请的手动订单可撤销');
+      o.cancelled = true;
+      o.cancelledAt = Date.now();
+      log(o, '订单已撤销，开票二维码失效');
+      return o;
+    });
+  }
+  function reverseInvoice(id, expectedNumber) {
+    return commit(db => {
+      const o = db.orders.find(x => x.id === id && inBrand(x));
+      const current = resendableRequest(o);
+      if (o?.source !== 'manual' || !current || current.blue.number !== expectedNumber)
+        throw new Error('当前发票已无法退票，请查看最新状态');
+      const startedAt = Date.now();
+      o.refund = {status:'processing', startedAt, dueAt:startedAt+4500};
+      log(o, '已提交整单退票，关联发票全额红冲中');
       return o;
     });
   }
   function requestStatus(request) {
-    if (request.redFailed) return '红票开票失败';
     if (request.red) return '红票开票成功';
-    if (request.reversing) return '红票开票中';
+    if (request.reversing || request.redFailed) return '红票开票中';
     return request.blue ? '蓝票开票成功' : '蓝票开票中';
   }
   function requestStatusTime(o, request) {
-    if (request.redFailed) return request.reversalFailedAt;
     if (request.red) return request.red.issuedAt;
-    if (request.reversing) {
+    if (request.reversing || request.redFailed) {
       // Older fixed full-return examples have one return event that initiated the reversal.
       const returns = o.sale?.returns;
       return request.reversalStartedAt ?? (o.postSale?.stage === 'reversing' && returns?.length === 1 ? returns[0].at : undefined);
@@ -370,22 +378,23 @@
     for (const o of db.orders) {
       if (o.application?.dueAt <= now && !o.invoice) {
         o.invoice = { number: '26' + String(o.application.submittedAt).padStart(18, '0'), issuedAt: now };
+        delete o.application.reason;
         log(o, '发票已开具'); changed = true;
-        if (o.cancelled) { o.refund = { status: 'processing', startedAt:now, dueAt:now + 4500 }; log(o, '取消后出票成功，系统自动全额红冲'); }
+        if (o.legacyReverseOnIssue || o.cancelled) { delete o.legacyReverseOnIssue; o.cancelled=false; o.refund = { status: 'processing', startedAt:now, dueAt:now + 4500 }; log(o, '取消后出票成功，系统自动全额红冲'); }
       }
       if (o.refund?.status === 'processing' && o.refund.dueAt <= now) {
-        o.refund.status = 'success'; o.refund.completedAt = now; log(o, '关联发票全额红冲成功'); changed = true;
+        o.refund.status = 'success'; delete o.refund.reason; o.refund.completedAt = now; log(o, '关联发票全额红冲成功'); changed = true;
       }
     }
     if (changed) write(db);
   }
   function invoiceStatus(o) {
-    if (o.cancelled) return '已取消';
     const requests = applicationRecords(o);
     if (o.invoice || requests.some(request => request.blue)) return '已开票';
-    return requests.length ? '开票中' : '未开票';
+    if (requests.length) return '开票中';
+    return o.source === 'manual' && o.cancelled ? '已取消' : '未开票';
   }
-  root.DemoCore = { KEY, STORES, PRODUCTS, returnLineCents, returnNetCents, receiptSettings, setReceiptSettings, CURRENT_BRAND_ID, CURRENT_DEVICE_ID, inBrand, listOrders, queryOrders, dateTime, orderMinute, canEditOrder, applicationRecords, requestStatus, requestStatusTime, resendableRequest, projects, getProject:id=>PRODUCTS.find(p=>p.id===id)||read().projectCatalog?.[id]||{id,name:"开票商品",unit:"件",spec:"",rate:0.13}, activeStore:()=>({...STORES.sqb002,id:"sqb002",brandId:CURRENT_BRAND_ID,device:CURRENT_DEVICE_ID}), manualAvailable, entryVisible:()=>read().demoSettings?.invoiceEntryVisible!==false, setDemoSettings:values=>commit(db=>{db.demoSettings={...db.demoSettings,...values};}), date, money, total, textLength, limitText, read, write, seed, order, save, apply, cancel, resend, tick, invoiceStatus };
+  root.DemoCore = { KEY, STORES, PRODUCTS, returnLineCents, returnNetCents, receiptSettings, setReceiptSettings, CURRENT_BRAND_ID, CURRENT_DEVICE_ID, inBrand, listOrders, queryOrders, dateTime, orderMinute, canEditOrder, applicationRecords, requestStatus, requestStatusTime, resendableRequest, projects, getProject:id=>PRODUCTS.find(p=>p.id===id)||read().projectCatalog?.[id]||{id,name:"开票商品",unit:"件",spec:"",rate:0.13}, activeStore:()=>({...STORES.sqb002,id:"sqb002",brandId:CURRENT_BRAND_ID,device:CURRENT_DEVICE_ID}), manualAvailable, entryVisible:()=>read().demoSettings?.invoiceEntryVisible!==false, setDemoSettings:values=>commit(db=>{db.demoSettings={...db.demoSettings,...values};}), date, money, total, textLength, limitText, read, write, seed, order, save, apply, cancel, reverseInvoice, resend, tick, invoiceStatus };
   const initial = read();let migrated=!localStorage.getItem(KEY);
   if (!initial.samplePacks?.includes('processing-v1')) {
     for (const sample of processingSamples()) if (!initial.orders.some(o => o.id === sample.id)) initial.orders.push(sample);
@@ -445,7 +454,28 @@
     initial.samplePacks.push('mixed-exchange-v1');
     migrated = true;
   }
+  // Old versions marked both withdrawal and reversal as cancellation.
   for (const o of initial.orders) {
+    if (o.cancelled && (o.invoice || o.application || o.requests?.length || o.source !== 'manual')) {
+      if (o.refund && !o.refund.startedAt) o.refund.startedAt = o.cancelledAt;
+      if (o.application && !o.invoice && !o.refund && !o.postSale) o.legacyReverseOnIssue = true;
+      o.cancelled = false;
+      delete o.cancelledAt;
+      migrated = true;
+    }
+    if (o.refund?.status === 'failed') {
+      o.refund.status = 'processing';
+      o.refund.reason ||= '红冲尚未完成，请联系品牌财务核实处理进度。';
+      delete o.refund.dueAt;
+      migrated = true;
+    }
+    for (const r of o.requests || []) {
+      if (!r.redFailed) continue;
+      delete r.redFailed;
+      r.reversing = !r.red;
+      if (!r.red) r.reason ||= '红冲尚未完成，请联系品牌财务核实处理进度。';
+      migrated = true;
+    }
     if (o.postSale && !o.requests) {
       o.requests = retailRequests(o);
       migrated = true;

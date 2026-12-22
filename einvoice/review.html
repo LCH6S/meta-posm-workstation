@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="zh-CN"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>门店独立开票 · Demo</title><link rel="icon" href="data:,"><link rel="stylesheet" href="styles.css?v=1a9c1d35064d"><style>
 *{box-sizing:border-box}body{margin:0;background:#F7F8FA;color:#333;font:14px/1.5 'PingFang SC',-apple-system,sans-serif}header{padding:24px 24px 16px;max-width:1000px;margin:auto}header h1{font-size:22px;font-weight:500;margin:0 0 8px}header p{margin:0;color:#666}.tools{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:16px}.tools button,.tools a{font:inherit;color:#333;padding:8px 12px;border:1px solid #DCDEE0;border-radius:4px;background:white;text-decoration:none;cursor:pointer}.tools .primary{background:#1C1D24;border-color:#1C1D24;color:white}.tools .small{font-size:12px;color:#666}.stage{max-width:440px;margin:auto;padding:0 16px 24px}.pane-head{display:flex;align-items:center;justify-content:space-between;padding:12px 4px;font-weight:500;font-size:16px}.pane-head a{font-size:12px;color:#365DB0;font-weight:400}iframe{width:100%;height:860px;border:1px solid #DCDEE0;background:#fff;border-radius:8px;display:block}.note{max-width:1000px;padding:0 24px 32px;margin:auto;font-size:12px;color:#666}.case-tools{margin-top:12px}.case-tools button{font-size:12px;padding:6px 10px}#feedback{min-height:20px;margin-top:12px;font-size:12px;color:#666}@media(max-width:600px){header{padding:20px 16px}.tools button,.tools a{font-size:12px}iframe{height:800px}.note{padding:0 16px 24px}}
-</style><link rel="stylesheet" href="p3-frame.css?v=1724007c7f31"></head><body class="p3-review"><header><h1>门店独立开票</h1><p>Meta POS → 电子发票 → 手动录单开票 / 门店开票订单记录 / 开票订单查询。C 端使用现有页面，本次不调整。</p><div class="tools"><a href="index.html" target="_blank" rel="noopener">单独打开门店端</a><label><input id="demo-entry-visible" type="checkbox">显示电子发票入口</label><label><input id="demo-manual-enabled" type="checkbox">开启品牌手动开票</label><label>门店范围 <select id="demo-manual-scope"><option value="except">排除指定门店</option><option value="specified">仅指定门店</option></select></label><label><input id="demo-manual-listed" type="checkbox">名单包含本店</label><button id="reset">重置样例</button><button id="scan-sample">模拟扫码：未申请样例</button></div><div class="tools case-tools"><label for="review-add-position">添加商品方式</label><select id="review-add-position"><option value="bottom">A · 底部操作区</option><option value="inline">B · 金额输入框下方</option><option value="popup">C · 顶部按钮，弹窗录入</option></select></div><div class="tools case-tools"><span class="small">新建订单场景：</span><button data-start="single">1 个可用商品</button><button data-start="multiple">多个可用商品</button><button data-start="empty">无可用商品</button></div><div class="tools case-tools"><span class="small">当前订单状态模拟：</span><button id="apply">提交开票申请</button><button id="issue">推进出票</button><button id="red">推进红冲</button></div><div class="tools case-tools"><span class="small">状态样例：</span><button data-case="unapplied">未申请</button><button data-case="processing">开票中</button><button data-case="issued">已开票</button><button data-case="refunding">红冲中</button><button data-case="failed">红冲失败</button></div><details><summary>品牌常用商品</summary><div class="tools" id="demo-favorites"></div></details><details><summary>品牌小票配置</summary><div class="tools"><label>票头 Logo（建议 266 × 80 px，PNG／JPG／JPEG，最大 50 KB） <input id="receipt-logo-file" type="file" accept="image/png,image/jpeg"></label><button id="receipt-logo-reset">恢复标准 Logo</button>
+</style><link rel="stylesheet" href="p3-frame.css?v=1724007c7f31"></head><body class="p3-review"><header><h1>门店独立开票</h1><p>Meta POS → 电子发票 → 手动录单开票 / 门店开票订单记录 / 开票订单查询。C 端使用现有页面，本次不调整。</p><div class="tools"><a href="index.html" target="_blank" rel="noopener">单独打开门店端</a><label><input id="demo-entry-visible" type="checkbox">显示电子发票入口</label><label><input id="demo-manual-enabled" type="checkbox">开启品牌手动开票</label><label>门店范围 <select id="demo-manual-scope"><option value="except">排除指定门店</option><option value="specified">仅指定门店</option></select></label><label><input id="demo-manual-listed" type="checkbox">名单包含本店</label><button id="reset">重置样例</button><button id="scan-sample">模拟扫码：未申请样例</button></div><div class="tools case-tools"><label for="review-add-position">添加商品方式</label><select id="review-add-position"><option value="bottom">A · 底部操作区</option><option value="inline">B · 金额输入框下方</option><option value="popup">C · 顶部按钮，弹窗录入</option></select></div><div class="tools case-tools"><span class="small">新建订单场景：</span><button data-start="single">1 个可用商品</button><button data-start="multiple">多个可用商品</button><button data-start="empty">无可用商品</button></div><div class="tools case-tools"><span class="small">当前订单状态模拟：</span><button id="apply">提交开票申请</button><button id="issue">推进出票</button><button id="red">推进红冲</button></div><div class="tools case-tools"><span class="small">状态样例：</span><button data-case="unapplied">未开票</button><button data-case="processing">开票中</button><button data-case="issued">已开票</button><button data-case="refunding">红冲中</button><button data-case="red-delay">红冲中（渠道超时）</button><button data-case="blue-delay">开票中（待认证）</button><button data-case="cancelled">已取消</button><button data-case="reversed">已红冲</button></div><details><summary>品牌常用商品</summary><div class="tools" id="demo-favorites"></div></details><details><summary>品牌小票配置</summary><div class="tools"><label>票头 Logo（建议 266 × 80 px，PNG／JPG／JPEG，最大 50 KB） <input id="receipt-logo-file" type="file" accept="image/png,image/jpeg"></label><button id="receipt-logo-reset">恢复标准 Logo</button>
 <label>开票二维码有效期（天） <input id="receipt-expiry" type="number" min="1" step="1" placeholder="未配置" style="width:90px"></label><button id="receipt-expiry-save">保存期限</button></div></details><div id="feedback" role="status">评审控件不属于门店产品界面。</div></header>
 <main class="stage"><div class="pane-head"><span>门店端</span><a href="index.html" target="_blank" rel="noopener">独立窗口</a></div><sunmi-p3><div class="p3-glass"><div class="p3-app"><div class="p3-view"><div id="root"></div></div></div></div></sunmi-p3><script src="p3-frame.js"></script></main>
 <div class="note">订单、申请及发票状态保存在当前浏览器，不调用真实业务服务。二维码暂只承载订单标识，正式环境由既有 C 端申请入口承接；本 Demo 不设计或替换消费者页面。打印调用浏览器，不代表已接入 POS 打印机；模拟扫码验证设备结果回填。开票主体、税率及发票均为演示数据。</div>
@@ -11,8 +11,8 @@
 <script src="assets/vendor/jsQR.js"></script>
 <script src="assets/vendor/jspdf.js"></script>
 <script src="assets/vendor/font-data.js"></script>
-<script src="core.js?v=19272e576ed2"></script>
-<script src="p3-runtime.js?v=570e1ff299c6"></script>
+<script src="core.js?v=4ed8c453476b"></script>
+<script src="p3-runtime.js?v=65f671887743"></script>
 <script>
 (() => {
 const C=DemoCore;let activeId=C.read().lastCreated;
@@ -86,8 +86,41 @@ window.addEventListener('message',event=>{if(event.origin!==location.origin||eve
 document.getElementById('scan-sample').onclick=()=>{const o=C.listOrders('brand').find(x=>!x.cancelled&&!x.application);if(o)window.postMessage({type:'invoice-scan-result',code:o.number||o.id},location.origin==='null'?'*':location.origin);};
 document.getElementById('reset').onclick=()=>{if(!confirm('清除本 Demo 的订单并恢复初始样例？'))return;C.write(C.seed());activeId=C.read().lastCreated;location.assign('review.html?run=' + Date.now());feedback('已恢复初始样例');};
 document.getElementById('apply').onclick=()=>{try{const o=current();C.apply(o.id,o.rev,{type:'company',title:'上海悦行科技有限公司',taxId:'91310000MA1DEMO001',email:'finance@example.com'});feedback('已模拟消费者提交申请：'+o.id);}catch(e){feedback(e.message);}};
-document.getElementById('issue').onclick=()=>{const o=current();if(o?.postSale){feedback('此订单展示固定售后阶段');return;}if(!o?.application||o.invoice){feedback('请先为当前订单提交申请');return;}if(!Number.isFinite(o.application.dueAt)){const db=C.read();db.orders.find(x=>x.id===o.id).application.dueAt=Date.now();C.write(db);}C.tick((o.application.dueAt||Date.now())+1);feedback('已推进出票，取消中的订单自动衔接红冲');};
-document.getElementById('red').onclick=()=>{const o=current();if(o?.refund?.status!=='processing'){feedback('当前没有待处理的红冲');return;}C.tick(o.refund.dueAt+1);feedback('关联发票已全额红冲');};
-document.querySelectorAll('[data-case]').forEach(button=>button.onclick=()=>{const db=C.read(),now=Date.now(),kind=button.dataset.case;db.sequence++;const id='KP'+C.date().replaceAll('-','')+String(db.sequence).padStart(4,'0');const o={id,number:'SCENE'+String(db.sequence).padStart(4,'0'),date:C.date(),note:'',brandId:C.CURRENT_BRAND_ID,store:'sqb002',device:'POS-002-01',rev:1,createdAt:now,updatedAt:now,cancelled:false,items:[{product:'clothes',cents:68000,quantity:2}],application:null,invoice:null,refund:null,log:[{text:'订单已创建',at:now}]};if(kind!=='unapplied')o.application={type:'company',title:'上海悦行科技有限公司',taxId:'91310000MA1DEMO001',email:'finance@example.com',submittedAt:now,dueAt:now+20000};if(['issued','refunding','failed'].includes(kind))o.invoice={number:'26'+String(now).padStart(18,'0'),issuedAt:now};if(['refunding','failed'].includes(kind)){o.cancelled=true;o.cancelledAt=now;o.refund={status:kind==='failed'?'failed':'processing',startedAt:now,failedAt:kind==='failed'?now:undefined,dueAt:now+20000};}db.orders.unshift(o);db.lastCreated=id;C.write(db);activeId=id;location.hash='/order/'+id;feedback('当前订单：'+id);});
+function advance(stage) {
+  const o=current();
+  if (o?.postSale) return feedback('此订单展示固定售后阶段');
+  const red=stage==='red';
+  if (!o || (red ? o.refund?.status!=='processing' : !o.application||o.invoice))
+    return feedback(red?'当前没有待处理的红冲':'当前没有等待出票的申请');
+  const db=C.read(),target=db.orders.find(x=>x.id===o.id);
+  (red?target.refund:target.application).dueAt=Date.now();
+  C.write(db); C.tick();
+  feedback(red?'原申请已红冲，订单保持已开票':'已推进出票');
+}
+document.getElementById('issue').onclick=()=>advance('blue');
+document.getElementById('red').onclick=()=>advance('red');
+document.querySelectorAll('[data-case]').forEach(button=>button.onclick=()=>{
+  const db=C.read(),now=Date.now(),kind=button.dataset.case;
+  let id,number;
+  do {
+    const seq=String(++db.sequence).padStart(4,'0');
+    id='KP'+C.date().replaceAll('-','')+seq;number='SCENE'+seq;
+  } while(db.orders.some(x=>x.id===id||x.number===number));
+  const o={id,number,source:'manual',date:C.date(),note:'',brandId:C.CURRENT_BRAND_ID,store:'sqb002',
+    device:C.CURRENT_DEVICE_ID,rev:1,createdAt:now,updatedAt:now,cancelled:false,
+    items:[{product:'clothes',cents:68000,quantity:2}],application:null,invoice:null,refund:null,
+    log:[{text:'订单已创建',at:now}]};
+  if (kind==='cancelled') {o.cancelled=true;o.cancelledAt=now;}
+  else if (kind!=='unapplied') {
+    o.application={type:'company',title:'上海悦行科技有限公司',taxId:'91310000MA1DEMO001',email:'finance@example.com',submittedAt:now};
+    if (kind==='processing') o.application.dueAt=now+20000;
+    else if (kind==='blue-delay') o.application.reason='开票员未登录认证，请联系开票员完成登录认证。';
+    else o.invoice={number:'26'+String(now).padStart(18,'0'),issuedAt:now};
+    if (kind==='refunding') o.refund={status:'processing',startedAt:now,dueAt:now+20000};
+    if (kind==='red-delay') o.refund={status:'processing',startedAt:now,reason:'渠道处理红冲请求超时。'};
+    if (kind==='reversed') o.refund={status:'success',startedAt:now,completedAt:now};
+  }
+  db.orders.unshift(o);db.lastCreated=id;C.write(db);activeId=id;location.hash='/order/'+id;feedback('当前订单：'+id);
+});
 })();
 </script></body></html>

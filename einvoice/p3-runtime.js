@@ -2091,14 +2091,13 @@ const recordStatusLabels = {
   '蓝票开票中': '开票中',
   '蓝票开票成功': '开票成功',
   '红票开票中': '红冲中',
-  '红票开票成功': '已红冲',
-  '红票开票失败': '红冲失败'
+  '红票开票成功': '已红冲'
 };
 function RequestException({
   request
 }) {
   const status = C.requestStatus(request);
-  if (!['蓝票开票中', '红票开票中', '红票开票失败'].includes(status)) return null;
+  if (!['蓝票开票中', '红票开票中'].includes(status)) return null;
   const reason = typeof request.reason === 'string' && request.reason.trim();
   return reason ? React.createElement("span", {
     className: "request-exception"
@@ -2120,9 +2119,7 @@ function ApplicationList({
     className: "request-copy"
   }, React.createElement("span", {
     className: "request-top"
-  }, React.createElement("b", null, "\xA5 ", C.money(r.cents)), React.createElement("span", {
-    className: r.redFailed ? 'danger-text' : ''
-  }, recordStatusLabels[C.requestStatus(r)])), React.createElement("span", {
+  }, React.createElement("b", null, "\xA5 ", C.money(r.cents)), React.createElement("span", null, recordStatusLabels[C.requestStatus(r)])), React.createElement("span", {
     className: "request-meta"
   }, "\u53D1\u8D77\u65F6\u95F4\uFF1A", React.createElement("time", null, C.dateTime(r.submittedAt).replace('T', ' '))), React.createElement(RequestException, {
     request: r
@@ -2155,9 +2152,7 @@ function ApplicationDetail({
     className: "section"
   }, React.createElement("div", {
     className: "request-heading"
-  }, React.createElement("h2", null, "\u57FA\u672C\u4FE1\u606F"), React.createElement("span", {
-    className: r.redFailed ? 'danger-text' : ''
-  }, recordStatusLabels[status])), React.createElement(RequestException, {
+  }, React.createElement("h2", null, "\u57FA\u672C\u4FE1\u606F"), React.createElement("span", null, recordStatusLabels[status])), React.createElement(RequestException, {
     request: r
   }), React.createElement("dl", {
     className: "kv-wrap"
@@ -2201,20 +2196,20 @@ function OrderDetail({
   o,
   origin
 }) {
-  const unissued = !o.postSale?.full && !o.cancelled && !o.application && !o.invoice;
-  const canResend = Boolean(C.resendableRequest(o));
   const status = C.invoiceStatus(o);
+  const unissued = status === '未开票' && !o.postSale?.full && C.total(o) > 0;
+  const current = C.resendableRequest(o);
   const revoke = async () => {
     const approved = await dialog.confirm({
-      title: o.invoice ? '确认整单退票？' : '撤销这笔订单？',
-      content: o.invoice ? '确认后，本次申请已开具的发票将全额红冲。' : '撤销后，顾客将无法使用此订单二维码申请开票。',
-      okText: o.invoice ? '确认退票' : '确认撤销',
-      cancelText: o.invoice ? '暂不退票' : '暂不撤销'
+      title: current ? '确认整单退票？' : '撤销这笔订单？',
+      content: current ? '确认后，本次申请已开具的发票将全额红冲。' : '撤销后，顾客将无法使用此订单二维码申请开票。',
+      okText: current ? '确认退票' : '确认撤销',
+      cancelText: current ? '暂不退票' : '暂不撤销'
     });
     if (approved) {
       try {
-        C.cancel(o.id);
-        notify(o.invoice ? '已提交整单退票' : '订单已撤销');
+        if (current) C.reverseInvoice(o.id, current.blue.number);else C.cancel(o.id);
+        notify(current ? '已提交整单退票' : '订单已撤销');
       } catch (e) {
         notify(e.message);
       }
@@ -2243,9 +2238,7 @@ function OrderDetail({
     order: o
   }), React.createElement("p", {
     className: "quiet"
-  }, "\u8BF7\u987E\u5BA2\u626B\u7801\u7533\u8BF7\u5F00\u7968"))), o.cancelled && (o.invoice || o.application) && o.refund?.status !== 'success' && React.createElement("div", {
-    className: "hint"
-  }, o.refund?.status === 'failed' ? '关联发票红冲失败，请联系品牌财务处理。' : o.refund ? '关联发票正在全额红冲，请稍后查看结果。' : o.application && !o.invoice ? '系统正在处理关联开票申请。如后续出票成功，将自动全额红冲。' : '订单开票二维码已失效。'), React.createElement("section", {
+  }, "\u8BF7\u987E\u5BA2\u626B\u7801\u7533\u8BF7\u5F00\u7968"))), React.createElement("section", {
     className: "section"
   }, React.createElement("div", {
     className: "order-info-heading"
@@ -2299,7 +2292,7 @@ function OrderDetail({
     onClick: () => go('/edit/' + o.id)
   }, "\u4FEE\u6539"), React.createElement(Button, {
     onClick: () => go('/receipt/' + o.id)
-  }, "\u6253\u5370\u4E8C\u7EF4\u7801")), canResend && React.createElement(Footer, null, o.source === 'manual' && React.createElement(Button, {
+  }, "\u6253\u5370\u4E8C\u7EF4\u7801")), current && React.createElement(Footer, null, o.source === 'manual' && React.createElement(Button, {
     color: "outline",
     onClick: revoke
   }, "\u6574\u5355\u9000\u7968"), React.createElement(Button, {
@@ -2516,7 +2509,7 @@ function App() {
   const origin = ['query-order', 'refund-order'].includes(section) || new URLSearchParams(params).get('from') === 'query' ? 'query' : undefined;
   useEffect(() => {
     const review = document.body.classList.contains('p3-review') || document.referrer.includes('review.html');
-    if (review && ['qr', 'order', 'query-order', 'refund-order'].includes(section) && o) window.parent.postMessage({
+    if (review && ['qr', 'order', 'query-order', 'refund-order', 'application'].includes(section) && o) window.parent.postMessage({
       type: 'invoice-active-order',
       id: o.id,
       rev: o.rev
@@ -2635,7 +2628,7 @@ function App() {
     o: o,
     origin: origin
   });
-  if (section === 'receipt') return !o.postSale?.full && !o.cancelled && !o.application ? React.createElement(ReceiptPage, {
+  if (section === 'receipt') return C.invoiceStatus(o) === '未开票' && !o.postSale?.full && C.total(o) > 0 ? React.createElement(ReceiptPage, {
     o: o
   }) : React.createElement(OrderDetail, {
     o: o,

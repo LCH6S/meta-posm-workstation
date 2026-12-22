@@ -22,7 +22,6 @@
     "full item editor page/routes (no drawer/dialog); blue edit/red delete computed colors; quantity/currency units after numbers; save/cancel/browser-back preserves parent order draft; create/edit persistence and 320px layout",
     "full-width outlined add-item button opens picker; no currency unit in project/total labels; final total retains currency symbol; no inner project title/amount separator; 100+50=150",
     "invoice home omits store identity; three white navigation cards, one per row; all destinations and return paths verified; 320px no overflow",
-    "detail overview consolidates amount/status/QR; no internal order-ID field or zoom entry; unissued revoke top-right and modify/print fixed bottom; processing query-only with revoke state guard; issued top-right revoke/full reversal; revoked QR hidden; print/edit/query navigation and 320px layout",
     "records four fields only with actual sales date/no view-text; split seller identity/tax number; process-log UI removed; issued fixed-bottom resend to independent email page; email validation/save/back/new address display; original application snapshot preserved; revoked state/submit race guard; no sending on unissued orders; 320px list layout",
     "query scope follows latest own-device vs own-brand rule; query/list share identical four-field card; cancelled label only; cancelled tab removed while records stay in all; detail retains red-reversal status; destinations and 320px checked",
     "blank order number assigned automatically; consecutive generated numbers distinct; manual and leading-zero identifiers preserved; old blank numbers stably backfilled; edit blank uses system number",
@@ -33,7 +32,6 @@
     "field errors only: no default number-rule/note-limit/counter; invalid manual drafts retain input with save blocked; 36/37 ASCII and 200/201 Chinese-note boundaries; scan error under number without replacing value; project errors per amount field; editor quantity/amount errors next to respective fields; correction clears errors; empty-item error below add; sum 100+50 remains 150 with quantity 2; valid creation and 320px layout; zero page errors",
     "2026-11-16 issued order actions: no navigation revoke; fixed footer contains full-order refund and resend-email; renamed resend page and submit feedback; refund confirm/cancel and full-red result verified; unissued navigation revoke and modify/print unchanged; processing query-only unchanged; 320px layout and zero page errors",
     "2026-11-16 invoice home entry labels are 手动开票 / 开票记录 / 开票查询; destinations /new /orders /query; old refund routes retained as query aliases",
-    "2026-11-16 full-red success hint and wrapper removed from cancelled detail; 已取消 overview, red invoice preview and refund success state preserved",
     "2026-11-16 independent demos: CRM brand/store exclusive override, eligibility guard, per-row status, persistence, brand isolation and field validation; POS settings retain its own entry switch; staff preview uses only its own visibility/availability flags; cross-demo configuration bridge and generated admin copies removed by latest user instruction",
     "2026-11-16 current scopes verified: device-only records/search; brand-wide exact order-number/QR query includes same-store other-device and other-store data; other brands excluded from list/search/detail and staff actions; current brand/device assigned on create; known legacy orders normalized without reset; new fixture pack idempotent; query detail/receipt/edit return paths; 3 processing samples and 320px preserved"
   ],
@@ -56,5 +54,27 @@
     "old QR invalid after edit remains prototype assumption",
     "existing future-sales-date/email simulation validation unchanged"
   ],
-  "evidence": "output/playwright/meta-pos-v2-*.png; tmp/meta-pos-invoice-v2/check.js and invoice-red.pdf; output/playwright/meta-pos-number-scan-form.png; tmp/meta-pos-invoice-v2/check-number-scan.js; output/playwright/meta-pos-item-cards.png and meta-pos-item-editor.png; tmp/meta-pos-invoice-v2/check-item-editor.js; output/playwright/meta-pos-item-full-page.png and meta-pos-item-actions-colors.png; tmp/meta-pos-invoice-v2/check-item-page.js; output/playwright/meta-pos-form-polish.png; output/playwright/meta-pos-home-function-cards.png; output/playwright/meta-pos-detail-{unissued,processing,issued}.png; tmp/meta-pos-invoice-v2/check-detail-states.js; output/playwright/meta-pos-records-four-fields.png; meta-pos-resend-email.png; meta-pos-issued-resend-footer.png; tmp/meta-pos-invoice-v2/check-resend.js; output/playwright/meta-pos-refund-shared-record-card.png; meta-pos-records-status-simple.png; output/playwright/meta-pos-receipt-reference-v2.png; tmp/meta-pos-invoice-v2/receipt-reference-v2.pdf, barcode-check.json, printed-code-check.json; output/playwright/meta-pos-cancelled-status-final.png; meta-pos-receipt-clean-final.png; tmp/meta-pos-invoice-v2/check-final-input-receipt.js; receipt-clean-final.pdf; barcode-123123-final.png"
+  "evidence": "output/playwright/meta-pos-v2-*.png; tmp/meta-pos-invoice-v2/check.js and invoice-red.pdf; output/playwright/meta-pos-number-scan-form.png; tmp/meta-pos-invoice-v2/check-number-scan.js; output/playwright/meta-pos-item-cards.png and meta-pos-item-editor.png; tmp/meta-pos-invoice-v2/check-item-editor.js; output/playwright/meta-pos-item-full-page.png and meta-pos-item-actions-colors.png; tmp/meta-pos-invoice-v2/check-item-page.js; output/playwright/meta-pos-form-polish.png; output/playwright/meta-pos-home-function-cards.png; output/playwright/meta-pos-detail-{unissued,processing,issued}.png; tmp/meta-pos-invoice-v2/check-detail-states.js; output/playwright/meta-pos-records-four-fields.png; meta-pos-resend-email.png; meta-pos-issued-resend-footer.png; tmp/meta-pos-invoice-v2/check-resend.js; output/playwright/meta-pos-refund-shared-record-card.png; meta-pos-records-status-simple.png; output/playwright/meta-pos-receipt-reference-v2.png; tmp/meta-pos-invoice-v2/receipt-reference-v2.pdf, barcode-check.json, printed-code-check.json; output/playwright/meta-pos-cancelled-status-final.png; meta-pos-receipt-clean-final.png; tmp/meta-pos-invoice-v2/check-final-input-receipt.js; receipt-clean-final.pdf; barcode-123123-final.png",
+  "status_flow": {
+    "orders": [
+      "未开票",
+      "开票中",
+      "已开票",
+      "已取消"
+    ],
+    "applications": [
+      "开票中",
+      "开票成功",
+      "红冲中",
+      "已红冲"
+    ],
+    "verified": [
+      "Only a manual order withdrawn before application becomes cancelled",
+      "M1002 stays issued during and after reversal; no duplicate action or email",
+      "SYNC1002 retains upstream return policy",
+      "AFTER01–07 cover partial and full returns and 300/200 reissue",
+      "Blue and red processing reasons visible in list/detail and cleared after success",
+      "Queries preserve status time; legacy reversed orders and pending exceptions normalized"
+    ]
+  }
 }
